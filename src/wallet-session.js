@@ -78,3 +78,15 @@ export async function getWalletAccess(provider, chainId) {
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
 }
+
+
+// Invalidate a pending attempt before releasing its busy flag. A late
+// completion must not release a newer attempt or remove its listeners.
+export function cancelPendingConnection(guard, busy, removeListeners) {
+  if (!busy.current) return false;
+  guard.invalidate();
+  busy.current = false;
+  removeListeners.current?.();
+  removeListeners.current = null;
+  return true;
+}

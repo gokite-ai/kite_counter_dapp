@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KITE_TESTNET_PARAMS } from "./kite-network";
 import {
   createRevisionGuard,
+  cancelPendingConnection,
   findSavedWallet,
   getAnnouncedWallet,
   getWalletAccess,
@@ -132,5 +133,12 @@ export function useWallet() {
     return () => window.clearTimeout(timer);
   }, [connect, discovered, legacy, session]);
 
-  return { wallets, session, connecting, error, connect, disconnect: clearSession };
+  const cancelConnect = useCallback(() => {
+    if (!cancelPendingConnection(guard.current, busy, removeListeners)) return;
+    saveWalletPreference(browserStorage, null);
+    setConnecting(false);
+    setError("");
+  }, []);
+
+  return { wallets, session, connecting, error, connect, cancelConnect, disconnect: clearSession };
 }
