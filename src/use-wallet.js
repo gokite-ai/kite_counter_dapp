@@ -81,7 +81,7 @@ export function useWallet() {
         const chainId = await provider.request({ method: "eth_chainId" });
         if (!isCurrent()) return;
         if (Number(chainId) !== Number(KITE_TESTNET_PARAMS.chainId)) {
-          await selectKiteNetwork(provider, KITE_TESTNET_PARAMS);
+          await selectKiteNetwork(provider, KITE_TESTNET_PARAMS, isCurrent);
         }
       }
       if (!isCurrent()) return;

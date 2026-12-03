@@ -10,19 +10,24 @@ export function createRevisionGuard() {
 }
 
 // EIP-3085 does not promise that adding a chain selects it.
-export async function selectKiteNetwork(ethereum, params) {
+export async function selectKiteNetwork(ethereum, params, isCurrent = () => true) {
   const switchChain = () => ethereum.request({
     method: 'wallet_switchEthereumChain',
     params: [{ chainId: params.chainId }],
   });
+  if (!isCurrent()) return;
   try {
     await switchChain();
   } catch (error) {
+    if (!isCurrent()) return;
     if (error?.code !== 4902) throw error;
     await ethereum.request({ method: 'wallet_addEthereumChain', params: [params] });
+    if (!isCurrent()) return;
     await switchChain();
   }
+  if (!isCurrent()) return;
   const selected = await ethereum.request({ method: 'eth_chainId' });
+  if (!isCurrent()) return;
   if (Number(selected) !== Number(params.chainId)) {
     throw new Error('Kite AI Testnet was not selected.');
   }

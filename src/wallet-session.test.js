@@ -90,3 +90,45 @@ test('wallet artwork accepts embedded images and ignores remote or invalid sourc
     assert.equal(walletWithIcon(icon).icon, null);
   }
 });
+
+test('canceling during network addition prevents further wallet requests', async () => {
+  const guard = createRevisionGuard();
+  const revision = guard.capture();
+  const calls = [];
+  let finishAdd;
+  let enteredAdd;
+  const adding = new Promise(resolve => { enteredAdd = resolve; });
+  const wallet = { request: async ({ method }) => {
+    calls.push(method);
+    if (method === 'wallet_switchEthereumChain') throw { code: 4902 };
+    if (method === 'wallet_addEthereumChain') {
+      enteredAdd();
+      await new Promise(resolve => { finishAdd = resolve; });
+    }
+  }};
+  const pending = selectKiteNetwork(wallet, params, () => guard.isCurrent(revision));
+  await adding;
+  guard.invalidate();
+  finishAdd();
+  await pending;
+  assert.deepEqual(calls, ['wallet_switchEthereumChain', 'wallet_addEthereumChain']);
+});
+
+test('canceling during a switch prevents chain verification or addition', async () => {
+  for (const missing of [false, true]) {
+    const guard = createRevisionGuard();
+    const revision = guard.capture();
+    const calls = [];
+    let finishSwitch;
+    const wallet = { request: async ({ method }) => {
+      calls.push(method);
+      await new Promise(resolve => { finishSwitch = resolve; });
+      if (missing) throw { code: 4902 };
+    }};
+    const pending = selectKiteNetwork(wallet, params, () => guard.isCurrent(revision));
+    guard.invalidate();
+    finishSwitch();
+    await pending;
+    assert.deepEqual(calls, ['wallet_switchEthereumChain']);
+  }
+});
