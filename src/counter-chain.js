@@ -11,6 +11,7 @@ async function waitForReceipt(getReceipt, isClosed) {
   while (!isClosed() && Date.now() < deadline) {
     try {
       const receipt = await getReceipt();
+      if (isClosed() || Date.now() >= deadline) return null;
       if (receipt) return receipt;
     } catch {
       // Transient RPC errors do not establish the transaction outcome.
