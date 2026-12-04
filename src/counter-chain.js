@@ -46,10 +46,19 @@ export async function sendCounterTransaction(session, action) {
   if (!session.isActive() || activeAccount !== account) {
     throw new Error("Wallet account or network changed. Reconnect and try again.");
   }
-  const hash = await provider.request({
-    method: "eth_sendTransaction",
-    params: [{ from: account, to: counterAddress, chainId: KITE_TESTNET_PARAMS.chainId, data: abi.encodeFunctionData(action), value: "0x0" }],
-  });
-  if (!isHexString(hash, 32)) throw new Error("The wallet did not return a transaction hash. Check its activity before retrying.");
+  let hash;
+  try {
+    hash = await provider.request({
+      method: "eth_sendTransaction",
+      params: [{ from: account, to: counterAddress, chainId: KITE_TESTNET_PARAMS.chainId, data: abi.encodeFunctionData(action), value: "0x0" }],
+    });
+  } catch (error) {
+    if (error?.code === 4001) throw error;
+    // 请求已交给钱包：响应失败不能证明未广播，重试前必须核对原操作。
+    throw Object.assign(new Error("The wallet did not confirm the submission outcome. Check its activity before retrying.", { cause: error }), { transactionUncertain: true });
+  }
+  if (!isHexString(hash, 32)) {
+    throw Object.assign(new Error("The wallet did not return a transaction hash. Check its activity before retrying."), { transactionUncertain: true });
+  }
   return hash;
 }
