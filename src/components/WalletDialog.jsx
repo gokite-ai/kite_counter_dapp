@@ -43,7 +43,7 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
     mounted.current = true;
     return () => {
       mounted.current = false;
-      copyRevision.current++;
+      copyRevision.current = copyRevision.current + 1;
     };
   }, []);
 

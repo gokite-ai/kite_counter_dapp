@@ -31,7 +31,7 @@ function installClipboard() {
     },
   } });
 }
-function Probe() {
+export function Probe() {
   useEffect(() => {
     window.__walletCopyReady = true;
     return () => { window.__walletCopyReady = false; };
