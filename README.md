@@ -96,3 +96,27 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+### Reusable wallet metadata cache
+
+`src/hooks/useWalletSession.ts` stores address display metadata and a Unix-millisecond
+`connectedAt` timestamp. It is not currently mounted by `App.jsx`; the application's
+active wallet connection remains in `use-wallet.js`. Cached metadata never proves
+that a wallet is connected, authorized, or on the correct chain.
+
+The Hook ignores malformed cache records and keeps working when the browser rejects
+storage reads, writes, or removal. Saves and clears still update mounted memory state.
+Persistence is best effort: a failed write/removal can leave old metadata on disk, so
+callers must establish wallet access independently after a reload.
+
+The browser fixture uses the real Hook under React StrictMode, with fourteen storage
+failure, malformed-record and normal-operation cases. No wallet or RPC is accessed.
+After a clean `npm ci`, run `npm run lint`, `node --test src/wallet-session.test.js`
+and `npm run build`. For the browser cases, start `npm run dev -- --host 127.0.0.1
+--port 5196 --strictPort`, then run these commands in a second terminal:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-cache open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-cache run-code --filename tests/browser/wallet-cache.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-cache close
+```
