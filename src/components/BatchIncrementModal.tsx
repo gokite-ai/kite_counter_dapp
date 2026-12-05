@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useModalSubmission } from '../hooks/useModalSubmission';
 
 interface BatchIncrementModalProps {
   isOpen: boolean;
@@ -12,19 +13,12 @@ export const BatchIncrementModal: React.FC<BatchIncrementModalProps> = ({
   onConfirmBatch,
 }) => {
   const [count, setCount] = useState<number>(5);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, failed, submit } = useModalSubmission(isOpen, onClose);
 
   if (!isOpen) return null;
 
-  const handleConfirm = async () => {
-    try {
-      setSubmitting(true);
-      await onConfirmBatch(count);
-      onClose();
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  // 使用本次选择值提交，直到外部回调结束前保持数量和操作按钮锁定。
+  const handleConfirm = () => { void submit(() => onConfirmBatch(count)); };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -38,6 +32,7 @@ export const BatchIncrementModal: React.FC<BatchIncrementModalProps> = ({
           {[3, 5, 10, 20].map((num) => (
             <button
               key={num}
+              disabled={submitting}
               onClick={() => setCount(num)}
               className={`flex-1 rounded-lg py-2 font-mono text-sm font-semibold transition border ${
                 count === num
@@ -49,6 +44,10 @@ export const BatchIncrementModal: React.FC<BatchIncrementModalProps> = ({
             </button>
           ))}
         </div>
+
+        {failed && <p role="alert" className="mt-3 text-xs text-red-300">
+          Unable to complete the batch. Check your wallet or transaction status before trying again.
+        </p>}
 
         <div className="mt-6 flex justify-end gap-3">
           <button

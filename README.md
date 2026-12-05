@@ -65,6 +65,42 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Reusable action modal submission checks
+
+`BatchIncrementModal` and `ResetConfirmSlider` share an in-flight submission guard.
+A rejected or synchronously throwing callback keeps the current modal open with a
+generic error; check the wallet or transaction status before trying again, since
+an exception does not prove that a transaction was never broadcast. Reset requires
+a fresh slide after failure, and batch presets stay fixed while submitting.
+
+Closing or unmounting invalidates that opening's completion callback. If the
+parent hides and reopens a still-mounted modal while its callback is pending,
+controls remain locked until that callback settles, but its result cannot close
+the new opening or publish a stale error. This guard does not cancel external work.
+These components are currently reusable exports, not mounted by the main App;
+this patch does not add batch/reset contract methods or a new wallet flow.
+
+After the standard lint, wallet tests and build above, run a local Vite server on
+`127.0.0.1:5197` and the focused browser fixture in a separate terminal:
+
+```sh
+npm ci
+npx vite --host 127.0.0.1 --port 5197 --strictPort
+```
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-modals open about:blank --browser chrome
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-modals run-code --filename tests/browser/modal-submissions.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-modals close
+```
+
+The 22 actual React StrictMode scenarios cover successful submission, asynchronous
+rejection, synchronous throw, pending controls, hidden/reopened/unmounted results,
+retry and error cleanup, selected batch size and partial reset confirmation. The
+callbacks are local fixtures and external browser requests are blocked. No wallet
+authorization, signing, public RPC, broadcast or funds are involved. Dependencies
+are unchanged; this modal patch does not resolve existing audit findings.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
