@@ -13,6 +13,7 @@ export interface SimulationResult {
   warnings: string[];
 }
 
+/** 本地number预览只支持非负安全整数；固定Gas启发值不代表RPC执行或链上成功。 */
 export function useBatchCounterSimulation(initialCount: number = 0) {
   const [steps, setSteps] = useState<BatchStep[]>([]);
 
@@ -20,7 +21,8 @@ export function useBatchCounterSimulation(initialCount: number = 0) {
     const newStep: BatchStep = {
       id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
       action,
-      delta: Math.max(1, Math.floor(delta)),
+      // 保留原有有限数取整/最小步长；非有限输入交给模拟器报警，不能把-Infinity钳成1。
+      delta: Number.isFinite(delta) ? Math.max(1, Math.floor(delta)) : delta,
     };
     setSteps((prev) => [...prev, newStep]);
   }, []);
@@ -28,22 +30,36 @@ export function useBatchCounterSimulation(initialCount: number = 0) {
   const clearSteps = useCallback(() => setSteps([]), []);
 
   const simulation = useMemo<SimulationResult>(() => {
-    let projected = initialCount;
+    const validInitial = Number.isSafeInteger(initialCount) && initialCount >= 0;
+    let projected = validInitial ? initialCount : 0;
     let gas = 21000;
-    const warnings: string[] = [];
+    const warnings: string[] = validInitial ? [] : ['Initial count must be a non-negative safe integer'];
 
     for (const step of steps) {
       gas += 15000;
+      // reset不使用delta，保持旧语义；先前无效步骤的报警仍保留，不能被reset洗成有效批次。
+      if (step.action === 'reset') {
+        projected = 0;
+        gas += 5000;
+        continue;
+      }
+      if (!Number.isSafeInteger(step.delta) || step.delta < 1) {
+        warnings.push(`Step ${step.id} requires a positive safe integer delta`);
+        continue;
+      }
       if (step.action === 'increment') {
-        projected += step.delta;
+        const next = projected + step.delta;
+        if (!Number.isSafeInteger(next)) {
+          // 不发布已丢失精度的值；无效结果仅保留最后可表示的部分预览。
+          warnings.push(`Step ${step.id} exceeds the safe integer preview range`);
+          continue;
+        }
+        projected = next;
       } else if (step.action === 'decrement') {
         if (projected - step.delta < 0) {
           warnings.push(`Step ${step.id} causes underflow below zero`);
         }
         projected = Math.max(0, projected - step.delta);
-      } else if (step.action === 'reset') {
-        projected = 0;
-        gas += 5000;
       }
     }
 

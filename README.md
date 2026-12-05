@@ -96,3 +96,36 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+### Reusable batch preview numeric limits
+
+`src/hooks/useBatchCounterSimulation.ts` is a local `number`-based preview, currently
+not mounted by `App.jsx`. Its supported count range is the nonnegative safe integers
+through `Number.MAX_SAFE_INTEGER`, rather than the entire on-chain uint256 range.
+Invalid starting counts, non-finite/unsafe step magnitudes and unsafe addition make
+`simulation.isValid` false with warnings. The displayed invalid result is only a
+partial preview: an invalid initial count starts at zero, and rejected arithmetic
+leaves the last representable value. Callers must not dispatch an invalid batch.
+
+Finite step magnitudes still round down and clamp to at least one. Decrement
+underflow still warns and clamps to zero. Reset ignores its unused delta and does
+not erase earlier warnings; clearing steps recomputes from the current initial count.
+`estimatedGasUnits` keeps the existing fixed per-step heuristic and is not an RPC
+gas estimate, transaction simulation, authorization check or settlement guarantee.
+
+The real React StrictMode browser fixture has fourteen scenario groups, including
+safe-integer boundaries and normal-operation controls. It makes no wallet/RPC calls.
+After clean `npm ci`, run `npm run lint`, `node --test src/wallet-session.test.js`
+and `npm run build`. Start the local fixture server:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5197 --strictPort
+```
+
+Run the browser cases from a second terminal, then close the server:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=batch-numbers open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=batch-numbers run-code --filename tests/browser/batch-numbers.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=batch-numbers close
+```
