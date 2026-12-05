@@ -65,6 +65,36 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Reusable RPC health hook
+
+`useNetworkHealthIndicator(rpcEndpoint, checkIntervalMs)` probes the supplied
+endpoint with read-only `eth_blockNumber`. It requires a successful HTTP reply
+and a matching JSON-RPC response containing a valid hexadecimal block quantity.
+The observed latency selects `optimal` below 350 ms or `degraded` otherwise;
+HTTP/RPC/parse/timeout failures select `offline`. `lastChecked === 0` means there
+is no completed observation yet, including immediately after an endpoint change.
+It must not be presented as an observed outage or a healthy connection.
+
+Probes have an eight-second deadline, do not overlap, and are aborted on endpoint
+changes and unmount. The hook remains a reusable module; this change does not
+wire it into the main App or prove the chain ID, freshness, finality, wallet
+connectivity or transaction settlement.
+
+Browser regressions mount the actual hook through the local fixture and control
+fetch replies and time. Start Vite on port 5193, then run:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5193 --strictPort
+# In another terminal:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=health-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=health-check run-code --filename tests/browser/network-health.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=health-check close
+```
+
+Require `passed: true`, `total: 11`, an empty `failed` list and no fixture errors.
+All external requests are blocked; no wallet, public RPC, signing or transfer is
+used. These browser scenarios are separate from the existing Node tests.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
