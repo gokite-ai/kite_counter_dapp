@@ -23,7 +23,7 @@ export async function selectKiteNetwork(ethereum, params) {
     await switchChain();
   }
   const selected = await ethereum.request({ method: 'eth_chainId' });
-  if (Number(selected) !== Number(params.chainId)) {
+  if (!sameChainId(selected, params.chainId)) {
     throw new Error('Kite AI Testnet was not selected.');
   }
 }
@@ -68,13 +68,20 @@ export function saveWalletPreference(storage, preference) {
   }
 }
 
+function sameChainId(actual, expected) {
+  const isQuantity = (value) => typeof value === "string" && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value);
+  // 钱包链ID须是规范十六进制量；数字转换会接受异常类型，也会合并超过安全整数的不同链。
+  return isQuantity(actual) && isQuantity(expected) && actual.toLowerCase() === expected.toLowerCase();
+}
+
 export async function getWalletAccess(provider, chainId) {
   const [accounts, network] = await Promise.all([
     provider.request({ method: "eth_accounts" }),
     provider.request({ method: "eth_chainId" }),
   ]);
-  const account = accounts?.[0];
-  if (Number(network) !== Number(chainId) || typeof account !== "string" ||
+  // Array-like对象不是eth_accounts结果，不能凭其0号字段授予会话访问。
+  const account = Array.isArray(accounts) ? accounts[0] : null;
+  if (!sameChainId(network, chainId) || typeof account !== "string" ||
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
 }

@@ -65,6 +65,34 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Wallet RPC result validation
+
+The active wallet access check requires an actual `eth_accounts` array with a
+valid selected address and a canonical hexadecimal `eth_chainId` string. Decimal
+strings, numbers, array/object coercion, whitespace, empty quantities and leading
+zeroes do not establish the expected chain. Hex digits remain case-insensitive;
+the required prefix is `0x`. Comparing canonical strings also keeps distinct
+large chain IDs from colliding through JavaScript floating-point conversion.
+The post-switch network check uses the same rules.
+
+Run the focused regressions after the existing lint, wallet tests and build:
+
+```sh
+node --test src/wallet-session-rpc.test.js
+```
+
+The seven test methods exercise the exported access/switch functions and the
+actual Counter submission entry using local provider substitutes. They cover
+malformed result shapes, noncanonical chain values, large-ID aliases and valid
+quantity/address/error controls. Malformed access cannot reach the fixture's
+`eth_sendTransaction`. No wallet prompts, signing, public RPC or funds are used.
+This enforces the [EIP-1193 provider result contract](https://eips.ethereum.org/EIPS/eip-1193#request)
+and [Quantity encoding](https://eips.ethereum.org/EIPS/eip-1474#quantity); it does
+not prove that an untrusted provider reports its real chain or signs honestly.
+Session revisions, transaction payloads and existing rejection handling remain
+unchanged. This patch does not implement the separate pending-submission or
+dialog-cancellation changes, and does not resolve existing dependency advisories.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
