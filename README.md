@@ -65,6 +65,34 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Reusable Gas estimate helper
+
+`estimateEip1559Gas` accepts nonnegative `bigint` fees in wei and gas units.
+It keeps an explicitly configured zero priority fee, defaults an omitted tip to
+1.5 Gwei, and rounds the selected base-fee buffer and the 20% gas-unit buffer up
+using integer arithmetic. Positive finite `bufferMultiplier` numbers are
+interpreted using their JavaScript decimal string, including scientific notation.
+Invalid factors and negative/non-bigint fees or units are rejected.
+
+`formattedMaxGwei` uses four decimal places with nonnegative half-up rounding;
+large fees are not converted to floating point. The default buffer and method
+signature remain unchanged. This reusable helper is not wired into the current
+App, does not fetch market fees, and does not build or submit a transaction.
+It does not guarantee inclusion or enforce transaction field bounds; callers
+remain responsible for validating the resulting transaction. Fee fields follow
+the [EIP-1559 specification](https://eips.ethereum.org/EIPS/eip-1559).
+
+Run its pure, offline regressions with Node22.22.0:
+
+```sh
+node --experimental-strip-types --test src/utils/gasEstimatorHelper.test.js
+```
+
+The flag executes the actual TypeScript helper without adding a compiler or
+runtime dependency. It does not perform TypeScript typechecking. The new eleven
+regressions are separate from the existing eight wallet-session tests. No RPC,
+wallet, signature or transaction is involved.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
