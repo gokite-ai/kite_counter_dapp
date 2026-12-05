@@ -65,6 +65,39 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Reusable address copy feedback
+
+`CopyAddressTooltip` shows success only after the browser clipboard write resolves.
+Permission denial, unavailable Clipboard API and synchronous clipboard failures
+show a generic inline error; raw browser error details are not displayed. The
+button stays disabled while its write is pending, including after its `text`
+changes. Once settled, an old address result cannot mark the new address copied
+or failed. A text change or unmount also clears the previous success timer.
+The component does not cancel an already requested browser write or erase the
+clipboard. It is a reusable export currently not mounted by the main App;
+the header wallet dialog and transaction hash copy flow are unchanged.
+
+After the standard lint, wallet tests and build, run the local browser fixture:
+
+```sh
+npx vite --host 127.0.0.1 --port 5198 --strictPort
+```
+
+In a separate terminal:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-copy open about:blank --browser chrome
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-copy run-code --filename tests/browser/clipboard-result.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-copy close
+```
+
+The 13 real React StrictMode scenarios use a deferred local Clipboard API and
+controlled success-message timers. They cover pending writes, success timing,
+denial/throw/missing API, retry, address changes, unmount and embedding inside a
+form without submitting it. External requests are blocked; these fixtures do not
+read or write the system clipboard, access a wallet or use public RPC/funds.
+Dependencies and existing audit findings are unchanged.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
