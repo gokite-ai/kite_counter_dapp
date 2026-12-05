@@ -26,3 +26,24 @@ test('an open reader returns a matching receipt', async (t) => {
     reader.close();
   }
 });
+
+test('receipt arriving at or after the polling deadline is discarded', async (t) => {
+  let now = 100000;
+  t.mock.method(Date, 'now', () => now);
+  const hash = '0x' + 'ab'.repeat(32);
+  const receipt = { hash, status: 1 };
+  for (const elapsed of [59999, 60000, 60001]) {
+    now = 100000;
+    const mock = t.mock.method(JsonRpcProvider.prototype, 'getTransactionReceipt', async () => {
+      now += elapsed;
+      return receipt;
+    });
+    const reader = createCounterReader();
+    try {
+      assert.equal(await reader.waitForReceipt(hash), elapsed < 60000 ? receipt : null);
+    } finally {
+      reader.close();
+      mock.mock.restore();
+    }
+  }
+});
