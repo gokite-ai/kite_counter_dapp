@@ -95,6 +95,33 @@ Require `passed: true`, `total: 11`, an empty `failed` list and no fixture error
 All external requests are blocked; no wallet, public RPC, signing or transfer is
 used. These browser scenarios are separate from the existing Node tests.
 
+`NetworkIndicatorBadge` displays `Not checked` when no observation is supplied;
+it no longer invents a green 120 ms result. Pass the Hook result as
+`<NetworkIndicatorBadge health={health} />` to show its completed status and
+latency. Pending/reset observations (`lastChecked === 0`) stay unobserved, while
+completed failures show `Offline`, rather than a successful-looking zero latency.
+Malformed observations do not fall back to a separate latency prop. Explicit
+finite nonnegative `latencyMs` remains supported with its original 300 ms display
+threshold; a supplied Hook result uses the Hook's status/350 ms threshold.
+The Badge itself performs no fetch, and its chain name/ID are configured labels,
+not independently verified chain identity. Neither module is mounted by App.
+
+The additional presentation/integration suite mounts the actual Badge and, for
+probe scenarios, the actual fixed Hook. Run Vite on port 5198 and execute:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5198 --strictPort
+# In another terminal:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=network-badge open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=network-badge run-code --filename tests/browser/network-badge.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=network-badge close
+```
+
+Require fifteen passing Badge scenario groups, in addition to the eleven Hook
+cases. The Badge-original comparison retains the fixed Hook to isolate the
+presentation bug; it is separate from replaying the original Hook. All transport
+responses are controlled in-browser and no public RPC or wallet is accessed.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
