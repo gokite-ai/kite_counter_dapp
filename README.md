@@ -65,6 +65,39 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Reusable theme preference synchronization
+
+`ThemeToggle` applies its saved Dark, Light or Auto choice to the document when
+mounted. Auto observes the current system color scheme and its later changes;
+choosing a fixed mode or unmounting releases that subscription. Only recognized
+saved modes are restored. Missing/invalid preferences use the existing Dark
+default, and unavailable media queries also fall back to Dark for Auto.
+Blocked preference storage leaves the current page usable, but the choice may
+not persist. Unmounting stops updates without resetting the applied document theme.
+The component remains a reusable export, not mounted by the main App. This patch
+does not integrate a new theme control into the dashboard or change its CSS.
+
+After the standard lint, wallet tests and build, run a local browser fixture:
+
+```sh
+npx vite --host 127.0.0.1 --port 5199 --strictPort
+```
+
+In another terminal:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-theme open about:blank --browser chrome
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-theme run-code --filename tests/browser/theme-sync.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-theme close
+```
+
+The 15 actual React StrictMode scenarios verify restoration, default/invalid
+values, live Auto changes, fixed-mode isolation, listener cleanup, denied storage,
+missing media-query API and selection persistence. Media queries and storage are
+local substitutes; no personal browser settings, wallet, RPC or funds are accessed.
+Dependencies and existing audit findings remain unchanged. The subscription uses
+the [MediaQueryList change event](https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList/change_event).
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
