@@ -97,6 +97,42 @@ These scenarios are separate from the eight existing Node wallet-session tests;
 no wallet, RPC, signing or transaction occurs. This repository has no prescribed
 TypeScript typecheck; browser execution of the TSX component is not a typecheck.
 
+### Session expiry countdown
+
+`SessionExpiryCountdown` uses the same callback-purity and elapsed-deadline
+rules for a single countdown. `durationSeconds` defaults to 300 and must be a
+non-negative safe integer whose millisecond value is also safe. Changing the
+duration starts a full new countdown; changing callback identities keeps the
+current deadline. To renew a session with an unchanged duration value, explicitly
+remount the component with a new React key.
+
+Expiration runs once per countdown, outside React state updaters. A zero-second
+duration expires on the next timer event. The optional warning runs once on the
+first observed positive remaining value at or below 60 seconds, including a short
+initial duration or a delayed timer that skips past 60. It reports the observed
+remaining seconds. After expiration, callback-only rerenders do not trigger a
+second expiry. Unmount cancels pending callbacks.
+
+This reusable component is not mounted by the main App. It reports local elapsed
+time and invokes caller callbacks; it does not revoke wallet or on-chain
+authorizations. Browser throttling may delay those callbacks. The callbacks are
+not an async-request queue.
+
+Run its fourteen actual React18 browser regressions separately from the eleven
+refresh-timer scenarios and eight Node wallet-session tests:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5195 --strictPort
+# In another terminal:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=session-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=session-check run-code --filename tests/browser/session-expiry.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=session-check close
+```
+
+Require `passed: true`, `total: 14`, an empty `failed` list and no fixture errors.
+The fixture uses fake time and inert callbacks, blocks all external requests and
+does not create or approve a session.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
