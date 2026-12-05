@@ -65,6 +65,38 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Reusable auto-refresh timer
+
+`AutoRefreshTimer` schedules one callback at each elapsed deadline. Its
+`intervalMs` must be finite and positive and defaults to 10,000 ms. Progress uses
+monotonic elapsed time with updates at most 200 ms apart while the browser is
+running normally. Callback identity changes use the latest callback without
+resetting the current deadline; interval changes start a fresh full period.
+
+The callback runs from the timer event, outside React state updater functions,
+so development StrictMode replay cannot invoke it twice. Resuming after a delayed
+timer produces one refresh and starts the next period without replaying missed
+periods. Unmount cancels the scheduled callback. Browser throttling can still
+delay execution; this is not a real-time scheduler or an async-request queue.
+
+This is the reusable component introduced in #30, not a newly mounted main-App
+feature. Browser regressions mount the actual component under React18 StrictMode
+and normal mode with a controlled clock and inert callback; all external network
+traffic is blocked.
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5194 --strictPort
+# In another terminal:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=timer-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=timer-check run-code --filename tests/browser/refresh-timer.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=timer-check close
+```
+
+Require `passed: true`, `total: 11`, an empty `failed` list and no fixture errors.
+These scenarios are separate from the eight existing Node wallet-session tests;
+no wallet, RPC, signing or transaction occurs. This repository has no prescribed
+TypeScript typecheck; browser execution of the TSX component is not a typecheck.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
