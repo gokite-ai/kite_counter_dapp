@@ -65,6 +65,33 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+## Locked dependency maintenance
+
+Use `npm ci` to install the reviewed lockfile. The compatible dependency refresh
+keeps the existing direct version ranges and the Vite6 security-backport line.
+It updates vulnerable build/runtime dependencies and scopes `ws8.23.1` to ethers,
+whose current6.x release still pins an older ws. The override addresses the
+[published ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr);
+Vite6.4 remains in the project's [security-backport policy](https://vite.dev/releases).
+Review that override when ethers declares a patched ws directly.
+
+Verify a clean installation and rebuild before deployment:
+
+```sh
+npm ci
+npm run lint
+node --test src/wallet-session.test.js src/dependency-transport.test.js
+npm run build
+npm audit --omit=dev
+npm audit
+```
+
+The additional tests exercise real ethers HTTP/WebSocket transports against
+loopback JSON-RPC fixtures using the Counter ABI, including errors, ping/pong and
+connection cleanup. They do not sign or broadcast transactions. Audit results
+describe the installed lockfile; deployment and real wallet verification remain
+separate from these local checks.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
