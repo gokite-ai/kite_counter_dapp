@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import "./wallet-dialog.css";
 
@@ -26,13 +26,30 @@ WalletIcon.propTypes = { icon: PropTypes.string };
 export default function WalletDialog({ wallets, session, connecting, error, connect, disconnect }) {
   const dialog = useRef(null);
   const [selected, setSelected] = useState(null);
-  const [copyStatus, setCopyStatus] = useState("");
+  const [copyStatus, setCopyStatus] = useState(null);
+  const [copying, setCopying] = useState(false);
+  const copyPending = useRef(false);
+  const copyRevision = useRef(0);
+  const latestSession = useRef(session);
+  const mounted = useRef(false);
+  latestSession.current = session;
   const account = session?.account;
+  const copyFeedback = copyStatus?.session === session && copyStatus?.revision === copyRevision.current
+    ? copyStatus.text : "";
   const failed = Boolean(selected && error && !connecting && !account);
   const step = account || failed ? 2 : connecting ? 1 : 0;
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      copyRevision.current = copyRevision.current + 1;
+    };
+  }, []);
+
   function openDialog() {
-    setCopyStatus("");
+    copyRevision.current++;
+    setCopyStatus(null);
     dialog.current.showModal();
   }
 
@@ -42,11 +59,22 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
   }
 
   async function copyAddress() {
+    if (copyPending.current || !account || !dialog.current?.open) return;
+    const attempt = { session, revision: copyRevision.current };
+    const isCurrent = () => mounted.current && dialog.current?.open &&
+      latestSession.current === attempt.session && copyRevision.current === attempt.revision;
+    // 更换会话不能让两个系统剪贴板写入并行；旧结果只解除互斥，不更新新会话提示。
+    copyPending.current = true;
+    setCopying(true);
+    setCopyStatus(null);
     try {
       await navigator.clipboard.writeText(account);
-      setCopyStatus("Address copied.");
+      if (isCurrent()) setCopyStatus({ ...attempt, text: "Address copied." });
     } catch {
-      setCopyStatus("Could not copy the address.");
+      if (isCurrent()) setCopyStatus({ ...attempt, text: "Could not copy the address." });
+    } finally {
+      copyPending.current = false;
+      if (mounted.current) setCopying(false);
     }
   }
 
@@ -122,13 +150,14 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
             </div>
             <code className="wallet-address">{account}</code>
             <div className="wallet-actions">
-              <button type="button" className="wallet-quiet-button" onClick={copyAddress}>Copy address</button>
+              <button type="button" className="wallet-quiet-button" onClick={copyAddress} disabled={copying} aria-busy={copying}>Copy address</button>
               <button
                 type="button"
                 className="wallet-quiet-button"
                 onClick={() => {
                   setSelected(null);
-                  setCopyStatus("");
+                  copyRevision.current++;
+                  setCopyStatus(null);
                   disconnect();
                   dialog.current.close();
                 }}
@@ -139,7 +168,7 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
                 <button type="submit" className="wallet-trigger">Done</button>
               </form>
             </div>
-            {copyStatus && <p role="status">{copyStatus}</p>}
+            {copyFeedback && <p role="status">{copyFeedback}</p>}
           </div>
         )}
         {failed && (

@@ -65,6 +65,20 @@ Local verification passed for lint, the production build, and eight wallet-sessi
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
+### Wallet address copy feedback
+
+The connected-wallet dialog waits for the Clipboard API before reporting a result and allows only one pending copy per dialog instance. Results belong to the session and dialog opening that initiated them: changing sessions, disconnecting or reopening the dialog discards late success/failure feedback. An already displayed result also disappears when its session changes. A pending system clipboard operation cannot be canceled; the copy button stays busy until it settles, then the current address can be copied again. This does not change wallet authorization or network selection.
+
+After lint, the wallet-session tests and build, start `npx vite --host 127.0.0.1 --port 5201 --strictPort`. In another terminal, run the local Chrome fixture:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-copy open about:blank --browser chrome
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-copy run-code --filename tests/browser/wallet-copy.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-copy close
+```
+
+The 16 React StrictMode scenarios exercise the actual wallet-dialog component with deferred clipboard and session substitutes. They cover duplicate clicks, current success/failure, retry, session replacement, disconnect/reconnect, close/reopen and unmount. The fixture does not run the full App or wallet connection hook, use the system clipboard, connect a wallet, sign, or contact an RPC endpoint. Existing dependency audit findings and the separate connection-cancellation proposal remain outside this change.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
