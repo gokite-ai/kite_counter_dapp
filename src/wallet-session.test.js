@@ -90,3 +90,11 @@ test('wallet artwork accepts embedded images and ignores remote or invalid sourc
     assert.equal(walletWithIcon(icon).icon, null);
   }
 });
+
+test('silent restoration rejects non-array account responses', async () => {
+  const address = '0x' + 'a'.repeat(40);
+  for (const accounts of [{0: address}, {0: address, length: 1}, null, address]) {
+    const provider = { request: async ({ method }) => method === 'eth_accounts' ? accounts : params.chainId };
+    assert.equal(await getWalletAccess(provider, params.chainId), null);
+  }
+});

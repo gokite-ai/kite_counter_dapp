@@ -73,7 +73,7 @@ export async function getWalletAccess(provider, chainId) {
     provider.request({ method: "eth_accounts" }),
     provider.request({ method: "eth_chainId" }),
   ]);
-  const account = accounts?.[0];
+  const account = Array.isArray(accounts) ? accounts[0] : null;
   if (Number(network) !== Number(chainId) || typeof account !== "string" ||
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
