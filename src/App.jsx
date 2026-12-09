@@ -27,6 +27,11 @@ function App() {
   const [transactionError, setTransactionError] = useState("");
   const [activities, setActivities] = useState([]);
   const [copiedHash, setCopiedHash] = useState(null);
+  const [hashCopyError, setHashCopyError] = useState("");
+  const [isCopyingHash, setIsCopyingHash] = useState(false);
+  // 复制反馈只属于发起时的交易版本；忙锁跨交易保留，直到旧剪贴板写入结束。
+  const hashCopyRevision = useRef(0);
+  const hashCopyPending = useRef(false);
   const reader = useRef(null);
   const readVersion = useRef(0);
   const writeLocked = useRef(false);
@@ -58,6 +63,7 @@ function App() {
     void refreshCount();
     return () => {
       reader.current = null;
+      hashCopyRevision.current++;
       source.close();
     };
   }, [refreshCount]);
@@ -107,6 +113,8 @@ function App() {
     setTransactionError("");
     setCopiedHash(null);
     setTransaction({ type, status: "signing" });
+    hashCopyRevision.current++;
+    setHashCopyError("");
     let hash;
     try {
       hash = await sendCounterTransaction(session, action);
@@ -128,18 +136,31 @@ function App() {
   const dismissUnconfirmed = () => {
     if (transaction?.status !== "unconfirmed" || receiptWatching.current) return;
     recordActivity(transaction);
+    hashCopyRevision.current++;
+    setHashCopyError("");
+    setCopiedHash(null);
     setTransaction(null);
     writeLocked.current = false;
   };
 
   const copyTxHash = async () => {
     const hash = transaction?.hash;
-    if (!hash) return;
+    if (!hash || hashCopyPending.current) return;
+    hashCopyPending.current = true;
+    const revision = hashCopyRevision.current;
+    const isCurrent = () => reader.current !== null && hashCopyRevision.current === revision;
+    setIsCopyingHash(true);
+    setHashCopyError("");
+    setCopiedHash(null);
     try {
       await navigator.clipboard.writeText(hash);
-      setCopiedHash(hash);
+      if (isCurrent()) setCopiedHash(hash);
     } catch {
-      setTransactionError("Unable to copy the transaction hash.");
+      // 剪贴板失败不得覆盖钱包拒绝或其他交易提交错误。
+      if (isCurrent()) setHashCopyError("Unable to copy the transaction hash.");
+    } finally {
+      hashCopyPending.current = false;
+      if (reader.current) setIsCopyingHash(false);
     }
   };
 
@@ -186,8 +207,8 @@ function App() {
                   <a href={`${KITESCAN_EXPLORER_URL}/tx/${transaction.hash}`} target="_blank" rel="noopener noreferrer" title={transaction.hash} className="text-blue-700 underline">
                     {transaction.hash.slice(0, 10)}…{transaction.hash.slice(-6)} on KiteScan
                   </a>
-                  <button type="button" onClick={copyTxHash} className="text-gray-700 underline">
-                    {copiedHash === transaction.hash ? "Copied!" : "Copy hash"}
+                  <button type="button" onClick={copyTxHash} disabled={isCopyingHash} aria-busy={isCopyingHash} className="text-gray-700 underline disabled:opacity-50">
+                    {isCopyingHash ? "Copying…" : copiedHash === transaction.hash ? "Copied!" : "Copy hash"}
                   </button>
                 </div>
               )}
@@ -199,6 +220,7 @@ function App() {
               )}
             </div>
           )}
+          {transaction?.hash && hashCopyError && <p role="alert" className="px-4 pb-3 text-sm text-red-700">{hashCopyError}</p>}
           {transactionError && <p role="alert" className="px-4 pb-3 text-sm text-red-700">{transactionError}</p>}
         </section>
         {(session || activities.length > 0) && <ActivityFeed activities={activities} />}
