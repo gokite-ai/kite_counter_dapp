@@ -63,3 +63,7 @@ body{
         padding-inline: .55rem;
     }
 }
+/* 钱包诊断可能含连续的请求ID或交易数据；换行保留完整文本，避免撑出计数器卡片。 */
+section[aria-labelledby="counter-heading"] [role="alert"] {
+    overflow-wrap: anywhere;
+}
