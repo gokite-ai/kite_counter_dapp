@@ -96,3 +96,36 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+## Wallet discovery browser regressions
+
+The current implementation passes these regression-only checks. They exercise
+the real App, wallet hook and dialog with local provider announcements and
+read-only RPC fixtures; no signing, transaction sending or external RPC is used.
+Seven cases cover selecting the second announced wallet, repeated/new-UUID
+announcements and late providers, legacy-only fallback, discovery precedence,
+late legacy initialization, stable saved identities and ambiguous restore.
+
+Discovery takes precedence over `window.ethereum`; the legacy injection is only
+a fallback when no EIP-6963 provider announces. This preserves the
+[EIP-6963 compatibility recommendation](https://eips.ethereum.org/EIPS/eip-6963#backwards-compatibility).
+The tests do not change wallet selection, identity or restore behavior.
+
+Start the app on the fixture's local port:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
+```
+
+With Chrome installed, run from the repository root in another terminal:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-discovery open about:blank --browser chrome
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-discovery run-code --filename=tests/browser/wallet-discovery-contract.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-discovery close
+```
+
+Check the returned report: success requires `passed: 7`, `failed: 0` and an empty
+`pageErrors` array. This is local browser evidence, not wallet-extension or
+real testnet payment integration. Existing lint, unit tests and build commands
+above remain required.
