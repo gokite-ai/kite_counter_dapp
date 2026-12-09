@@ -31,6 +31,8 @@ function App() {
   const readVersion = useRef(0);
   const writeLocked = useRef(false);
   const receiptWatching = useRef(false);
+  // 只拦截已成功读取为0的减一；未知读值和合约最终校验仍沿用原规则。
+  const decrementAtZero = count === "0";
 
   const refreshCount = useCallback(async () => {
     const source = reader.current;
@@ -101,7 +103,7 @@ function App() {
   };
 
   const performAction = async (action) => {
-    if (!session || writeLocked.current) return;
+    if (!session || writeLocked.current || (action === "decrement" && decrementAtZero)) return;
     writeLocked.current = true;
     const type = action === "increment" ? "Increment" : "Decrement";
     setTransactionError("");
@@ -174,10 +176,15 @@ function App() {
             <button type="button" onClick={() => performAction("increment")} disabled={writeDisabled} className="btn-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
               +1
             </button>
-            <button type="button" onClick={() => performAction("decrement")} disabled={writeDisabled} className="btn-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+            <button type="button" onClick={() => performAction("decrement")} disabled={writeDisabled || decrementAtZero} aria-describedby={decrementAtZero ? "counter-zero-help" : undefined} className="btn-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
               −1
             </button>
           </div>
+          {decrementAtZero && (
+            <p id="counter-zero-help" className="px-4 pb-3 text-sm text-gray-600">
+              Last read was zero. Increment or sync before decrementing.
+            </p>
+          )}
           {transaction && (
             <div className="border-t border-gray-100 px-4 py-3 text-left text-sm">
               <p role="status">{transactionLabels[txStatus]}</p>
