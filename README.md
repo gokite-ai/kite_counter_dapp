@@ -96,3 +96,28 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+### Zero-count decrement guard
+
+When the last successful counter read is zero, **−1** is disabled and explains
+that an increment or a new **Sync** is needed. **+1** remains available to an idle,
+connected wallet. A positive sync restores **−1**, including values above the
+JavaScript safe-integer range; a failed sync retains the previous observation.
+An unknown initial read keeps the existing write policy. Counter state is shared:
+this local observation does not replace contract checks or guarantee a later
+transaction's outcome.
+
+With Chrome installed, run the real-App regression against a local Vite server:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5195 --strictPort
+# In another terminal:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-zero open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-zero run-code --filename tests/browser/counter-zero-decrement.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-zero close
+```
+
+Expect `tests: 7`, `passed: 7` and `pageErrors: []`. The fixture uses the actual App,
+wallet-connection and Ethers paths with synthetic extension/RPC responses; other
+external requests are denied. It never broadcasts or confirms a real transaction.
+The existing lint, wallet-session tests and build remain required.
