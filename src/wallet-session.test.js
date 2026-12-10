@@ -132,3 +132,10 @@ test('canceling during a switch prevents chain verification or addition', async 
     assert.deepEqual(calls, ['wallet_switchEthereumChain']);
   }
 });
+
+test('network selection rejects non-hexadecimal chain responses', async () => {
+  for (const selected of [2368, '2368', ' 0x940 ', ['0x940']]) {
+    const wallet = { request: async ({ method }) => method === 'eth_chainId' ? selected : undefined };
+    await assert.rejects(selectKiteNetwork(wallet, { chainId: '0x940' }), /not selected/);
+  }
+});

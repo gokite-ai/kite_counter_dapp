@@ -28,7 +28,8 @@ export async function selectKiteNetwork(ethereum, params, isCurrent = () => true
   if (!isCurrent()) return;
   const selected = await ethereum.request({ method: 'eth_chainId' });
   if (!isCurrent()) return;
-  if (Number(selected) !== Number(params.chainId)) {
+  if (typeof selected !== "string" || !/^0x[0-9a-f]+$/i.test(selected) ||
+      Number(selected) !== Number(params.chainId)) {
     throw new Error('Kite AI Testnet was not selected.');
   }
 }
