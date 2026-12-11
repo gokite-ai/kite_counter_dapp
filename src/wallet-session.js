@@ -9,6 +9,12 @@ export function createRevisionGuard() {
   };
 }
 
+// Chain IDs are JSON-RPC quantities, not coercible JavaScript values.
+function matchesChainId(value, expected) {
+  return typeof value === 'string' && /^0x(?:0|[1-9a-f][0-9a-f]*)$/i.test(value) &&
+    BigInt(value) === BigInt(expected);
+}
+
 // EIP-3085 does not promise that adding a chain selects it.
 export async function selectKiteNetwork(ethereum, params, isCurrent = () => true) {
   const switchChain = () => ethereum.request({
@@ -28,8 +34,7 @@ export async function selectKiteNetwork(ethereum, params, isCurrent = () => true
   if (!isCurrent()) return;
   const selected = await ethereum.request({ method: 'eth_chainId' });
   if (!isCurrent()) return;
-  if (typeof selected !== "string" || !/^0x[0-9a-f]+$/i.test(selected) ||
-      Number(selected) !== Number(params.chainId)) {
+  if (!matchesChainId(selected, params.chainId)) {
     throw new Error('Kite AI Testnet was not selected.');
   }
 }
@@ -80,7 +85,7 @@ export async function getWalletAccess(provider, chainId) {
     provider.request({ method: "eth_chainId" }),
   ]);
   const account = accounts?.[0];
-  if (Number(network) !== Number(chainId) || typeof account !== "string" ||
+  if (!matchesChainId(network, chainId) || typeof account !== "string" ||
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
 }

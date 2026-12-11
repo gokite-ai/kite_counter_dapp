@@ -139,3 +139,11 @@ test('network selection rejects non-hexadecimal chain responses', async () => {
     await assert.rejects(selectKiteNetwork(wallet, { chainId: '0x940' }), /not selected/);
   }
 });
+
+test('silent restoration rejects malformed chain quantities', async () => {
+  const address = '0x' + '1'.repeat(40);
+  for (const network of [2368, '2368', ['0x940'], '0x0940', ' 0x940 ']) {
+    const provider = { request: async ({ method }) => method === 'eth_accounts' ? [address] : network };
+    assert.equal(await getWalletAccess(provider, params.chainId), null);
+  }
+});
