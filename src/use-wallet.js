@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KITE_TESTNET_PARAMS } from "./kite-network";
 import {
   createRevisionGuard,
+  cancelPendingConnection,
   findSavedWallet,
   getAnnouncedWallet,
   getWalletAccess,
   getWalletPreference,
   saveWalletPreference,
-  selectKiteNetwork,
+  ensureKiteNetwork,
 } from "./wallet-session";
 
 const browserStorage = () => window.localStorage;
@@ -77,11 +78,7 @@ export function useWallet() {
       if (!preference) {
         await provider.request({ method: "eth_requestAccounts" });
         if (!isCurrent()) return;
-        const chainId = await provider.request({ method: "eth_chainId" });
-        if (!isCurrent()) return;
-        if (Number(chainId) !== Number(KITE_TESTNET_PARAMS.chainId)) {
-          await selectKiteNetwork(provider, KITE_TESTNET_PARAMS);
-        }
+        await ensureKiteNetwork(provider, KITE_TESTNET_PARAMS, isCurrent);
       }
       if (!isCurrent()) return;
 
@@ -132,5 +129,12 @@ export function useWallet() {
     return () => window.clearTimeout(timer);
   }, [connect, discovered, legacy, session]);
 
-  return { wallets, session, connecting, error, connect, disconnect: clearSession };
+  const cancelConnect = useCallback(() => {
+    if (!cancelPendingConnection(guard.current, busy, removeListeners)) return;
+    saveWalletPreference(browserStorage, null);
+    setConnecting(false);
+    setError("");
+  }, []);
+
+  return { wallets, session, connecting, error, connect, cancelConnect, disconnect: clearSession };
 }

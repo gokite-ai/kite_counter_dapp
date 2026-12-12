@@ -9,21 +9,41 @@ export function createRevisionGuard() {
   };
 }
 
+// Chain IDs are JSON-RPC quantities, not coercible JavaScript values.
+function matchesChainId(value, expected) {
+  return typeof value === 'string' && /^0x(?:0|[1-9a-f][0-9a-f]*)$/i.test(value) &&
+    BigInt(value) === BigInt(expected);
+}
+
+export async function ensureKiteNetwork(provider, params, isCurrent = () => true) {
+  if (!isCurrent()) return;
+  const chainId = await provider.request({ method: 'eth_chainId' });
+  if (!isCurrent()) return;
+  if (!matchesChainId(chainId, params.chainId)) {
+    await selectKiteNetwork(provider, params, isCurrent);
+  }
+}
+
 // EIP-3085 does not promise that adding a chain selects it.
-export async function selectKiteNetwork(ethereum, params) {
+export async function selectKiteNetwork(ethereum, params, isCurrent = () => true) {
   const switchChain = () => ethereum.request({
     method: 'wallet_switchEthereumChain',
     params: [{ chainId: params.chainId }],
   });
+  if (!isCurrent()) return;
   try {
     await switchChain();
   } catch (error) {
+    if (!isCurrent()) return;
     if (error?.code !== 4902) throw error;
     await ethereum.request({ method: 'wallet_addEthereumChain', params: [params] });
+    if (!isCurrent()) return;
     await switchChain();
   }
+  if (!isCurrent()) return;
   const selected = await ethereum.request({ method: 'eth_chainId' });
-  if (Number(selected) !== Number(params.chainId)) {
+  if (!isCurrent()) return;
+  if (!matchesChainId(selected, params.chainId)) {
     throw new Error('Kite AI Testnet was not selected.');
   }
 }
@@ -74,7 +94,19 @@ export async function getWalletAccess(provider, chainId) {
     provider.request({ method: "eth_chainId" }),
   ]);
   const account = accounts?.[0];
-  if (Number(network) !== Number(chainId) || typeof account !== "string" ||
+  if (!matchesChainId(network, chainId) || typeof account !== "string" ||
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
+}
+
+
+// Invalidate a pending attempt before releasing its busy flag. A late
+// completion must not release a newer attempt or remove its listeners.
+export function cancelPendingConnection(guard, busy, removeListeners) {
+  if (!busy.current) return false;
+  guard.invalidate();
+  busy.current = false;
+  removeListeners.current?.();
+  removeListeners.current = null;
+  return true;
 }
