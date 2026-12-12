@@ -147,3 +147,17 @@ test('silent restoration rejects malformed chain quantities', async () => {
     assert.equal(await getWalletAccess(provider, params.chainId), null);
   }
 });
+
+test('active connection switches for malformed chain responses but not valid Kite quantities', async () => {
+  const { ensureKiteNetwork } = await import('./wallet-session.js');
+  for (const initial of ['0x940', 2368, '2368', ['0x940'], '0x0940', '0x1']) {
+    const calls = [];
+    const provider = { request: async ({ method }) => {
+      calls.push(method);
+      if (method === 'eth_chainId') return calls.length === 1 ? initial : '0x940';
+    }};
+    await ensureKiteNetwork(provider, params);
+    assert.deepEqual(calls, initial === '0x940' ? ['eth_chainId'] :
+      ['eth_chainId', 'wallet_switchEthereumChain', 'eth_chainId']);
+  }
+});

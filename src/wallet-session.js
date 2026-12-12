@@ -15,6 +15,15 @@ function matchesChainId(value, expected) {
     BigInt(value) === BigInt(expected);
 }
 
+export async function ensureKiteNetwork(provider, params, isCurrent = () => true) {
+  if (!isCurrent()) return;
+  const chainId = await provider.request({ method: 'eth_chainId' });
+  if (!isCurrent()) return;
+  if (!matchesChainId(chainId, params.chainId)) {
+    await selectKiteNetwork(provider, params, isCurrent);
+  }
+}
+
 // EIP-3085 does not promise that adding a chain selects it.
 export async function selectKiteNetwork(ethereum, params, isCurrent = () => true) {
   const switchChain = () => ethereum.request({
