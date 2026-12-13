@@ -11,7 +11,7 @@ export function createRevisionGuard() {
 
 // Chain IDs are JSON-RPC quantities, not coercible JavaScript values.
 function matchesChainId(value, expected) {
-  return typeof value === 'string' && /^0x(?:0|[1-9a-f][0-9a-f]*)$/i.test(value) &&
+  return typeof value === 'string' && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value) &&
     BigInt(value) === BigInt(expected);
 }
 

@@ -161,3 +161,25 @@ test('active connection switches for malformed chain responses but not valid Kit
       ['eth_chainId', 'wallet_switchEthereumChain', 'eth_chainId']);
   }
 });
+
+test('canceling the initial chain query prevents network selection', async () => {
+  const { ensureKiteNetwork } = await import('./wallet-session.js');
+  const guard = createRevisionGuard();
+  const revision = guard.capture();
+  const calls = [];
+  let resolveChain;
+  const provider = { request: ({ method }) => {
+    calls.push(method);
+    return new Promise(resolve => { resolveChain = resolve; });
+  }};
+  const pending = ensureKiteNetwork(provider, params, () => guard.isCurrent(revision));
+  guard.invalidate();
+  resolveChain('0x1');
+  await pending;
+  assert.deepEqual(calls, ['eth_chainId']);
+});
+
+test('chain quantities reject an uppercase prefix', async () => {
+  const wallet = { request: async ({ method }) => method === 'eth_chainId' ? '0X940' : undefined };
+  await assert.rejects(selectKiteNetwork(wallet, params), /not selected/);
+});
