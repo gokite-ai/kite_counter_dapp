@@ -183,3 +183,31 @@ test('chain quantities reject an uppercase prefix', async () => {
   const wallet = { request: async ({ method }) => method === 'eth_chainId' ? '0X940' : undefined };
   await assert.rejects(selectKiteNetwork(wallet, params), /not selected/);
 });
+
+test('chain quantities reject trailing line terminators', async () => {
+  for (const suffix of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
+    const wallet = { request: async ({ method }) => method === 'eth_chainId' ? params.chainId + suffix : undefined };
+    await assert.rejects(selectKiteNetwork(wallet, params), /not selected/);
+  }
+});
+
+test('canceling during final chain verification ignores the stale wrong-chain result', async () => {
+  const guard = createRevisionGuard();
+  const revision = guard.capture();
+  let entered, finish;
+  const verifying = new Promise(resolve => { entered = resolve; });
+  const calls = [];
+  const wallet = { request: async ({ method }) => {
+    calls.push(method);
+    if (method === 'eth_chainId') {
+      entered();
+      return new Promise(resolve => { finish = resolve; });
+    }
+  }};
+  const pending = selectKiteNetwork(wallet, params, () => guard.isCurrent(revision));
+  await verifying;
+  guard.invalidate();
+  finish('0x1');
+  await pending;
+  assert.deepEqual(calls, ['wallet_switchEthereumChain', 'eth_chainId']);
+});
