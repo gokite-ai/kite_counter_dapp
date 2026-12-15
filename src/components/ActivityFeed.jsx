@@ -3,17 +3,18 @@ import { KITESCAN_EXPLORER_URL } from "../kite-network";
 
 const statuses = { confirmed: "Confirmed", failed: "Reverted", unconfirmed: "Unconfirmed" };
 
+// 与计数面板共享宽度上限，窄屏时仍以main的可用内容宽度为准。
 function ActivityFeed({ activities }) {
   if (!activities || activities.length === 0) {
     return (
-      <div className="w-80 mt-6 text-center text-xs text-gray-400 bg-white/60 p-4 rounded-lg border border-gray-100 shadow-sm">
+      <div className="w-full max-w-80 mt-6 text-center text-xs text-gray-400 bg-white/60 p-4 rounded-lg border border-gray-100 shadow-sm">
         No transactions yet in this session
       </div>
     );
   }
 
   return (
-    <div className="w-80 mt-6 bg-white rounded-lg shadow-sm border border-gray-100 p-4">
+    <div className="w-full max-w-80 mt-6 bg-white rounded-lg shadow-sm border border-gray-100 p-4">
       <div className="flex justify-between items-center mb-3">
         <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
           Recent Activity
@@ -21,10 +22,11 @@ function ActivityFeed({ activities }) {
         <span className="text-xs text-gray-400">{activities.length} txs</span>
       </div>
       <div className="space-y-2">
+        {/* 放不下时让链接换行，保留记录内容和原来的显示顺序。 */}
         {activities.map((item, index) => (
           <div
             key={item.hash || index}
-            className="flex items-center justify-between text-xs py-1.5 px-2 bg-gray-50 hover:bg-gray-100 rounded transition-colors"
+            className="flex flex-wrap items-center justify-between gap-y-1 text-xs py-1.5 px-2 bg-gray-50 hover:bg-gray-100 rounded transition-colors"
           >
             <div className="flex items-center gap-2">
               <span
