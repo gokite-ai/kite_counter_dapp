@@ -88,18 +88,13 @@ export function saveWalletPreference(storage, preference) {
   }
 }
 
-function sameChainId(actual, expected) {
-  const isQuantity = (value) => typeof value === "string" && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value);
-  // 钱包链ID须是规范十六进制量；数字转换会接受异常类型，也会合并超过安全整数的不同链。
-  return isQuantity(actual) && isQuantity(expected) && actual.toLowerCase() === expected.toLowerCase();
-}
-
 export async function getWalletAccess(provider, chainId) {
   const [accounts, network] = await Promise.all([
     provider.request({ method: "eth_accounts" }),
     provider.request({ method: "eth_chainId" }),
   ]);
-  const account = accounts?.[0];
+  // 钱包须返回真实账户数组；类似数组的对象不能建立会话或进入交易提交。
+  const account = Array.isArray(accounts) ? accounts[0] : null;
   if (!matchesChainId(network, chainId) || typeof account !== "string" ||
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
