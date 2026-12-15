@@ -111,18 +111,20 @@ function App() {
     try {
       hash = await sendCounterTransaction(session, action);
     } catch (error) {
-      setTransaction(null);
+      const uncertain = error?.transactionUncertain === true;
+      setTransaction(uncertain ? { type, status: "unconfirmed" } : null);
       setTransactionError(error?.code === 4001
         ? "Transaction rejected in the wallet."
         : error?.message || "The wallet could not submit the transaction. Check its activity before retrying.");
-      writeLocked.current = false;
+      // 未得到哈希也可能已广播；保留写锁，交由用户核对钱包后明确解锁。
+      writeLocked.current = uncertain;
       return;
     }
     await watchReceipt({ type, hash }, true);
   };
 
   const checkStatus = () => {
-    if (transaction?.status === "unconfirmed") void watchReceipt(transaction, false);
+    if (transaction?.status === "unconfirmed" && transaction.hash) void watchReceipt(transaction, false);
   };
 
   const dismissUnconfirmed = () => {
@@ -180,7 +182,9 @@ function App() {
           </div>
           {transaction && (
             <div className="border-t border-gray-100 px-4 py-3 text-left text-sm">
-              <p role="status">{transactionLabels[txStatus]}</p>
+              <p role="status">{txStatus === "unconfirmed" && !transaction.hash
+                ? "Submission outcome unavailable. Check your wallet activity before trying again."
+                : transactionLabels[txStatus]}</p>
               {transaction.hash && (
                 <div className="flex justify-between gap-2 mt-2">
                   <a href={`${KITESCAN_EXPLORER_URL}/tx/${transaction.hash}`} target="_blank" rel="noopener noreferrer" title={transaction.hash} className="text-blue-700 underline">
@@ -193,8 +197,8 @@ function App() {
               )}
               {txStatus === "unconfirmed" && (
                 <div className="flex flex-wrap gap-3 mt-2">
-                  <button type="button" onClick={checkStatus} className="text-blue-700 underline">Check status</button>
-                  <button type="button" onClick={dismissUnconfirmed} className="text-gray-700 underline">I checked KiteScan · continue</button>
+                  {transaction.hash && <button type="button" onClick={checkStatus} className="text-blue-700 underline">Check status</button>}
+                  <button type="button" onClick={dismissUnconfirmed} className="text-gray-700 underline">{transaction.hash ? "I checked KiteScan · continue" : "I checked my wallet · continue"}</button>
                 </div>
               )}
             </div>

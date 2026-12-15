@@ -23,7 +23,7 @@ function WalletIcon({ icon }) {
 
 WalletIcon.propTypes = { icon: PropTypes.string };
 
-export default function WalletDialog({ wallets, session, connecting, error, connect, disconnect }) {
+export default function WalletDialog({ wallets, session, connecting, error, connect, cancelConnect, disconnect }) {
   const dialog = useRef(null);
   const [selected, setSelected] = useState(null);
   const [copyStatus, setCopyStatus] = useState("");
@@ -64,7 +64,7 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
           : <span className="wallet-glyph" aria-hidden="true" />}
         {account ? `${account.slice(0, 6)}…${account.slice(-4)}` : connecting ? "Connecting…" : "Connect wallet"}
       </button>
-      <dialog ref={dialog} className="wallet-dialog" aria-labelledby="wallet-dialog-title">
+      <dialog ref={dialog} className="wallet-dialog" onClose={() => { cancelConnect(); setSelected(null); }} aria-labelledby="wallet-dialog-title">
         <div className="wallet-dialog-heading">
           <h2 id="wallet-dialog-title">{titles[step]}</h2>
           <form method="dialog">
@@ -165,5 +165,6 @@ WalletDialog.propTypes = {
   connecting: PropTypes.bool.isRequired,
   error: PropTypes.string.isRequired,
   connect: PropTypes.func.isRequired,
+  cancelConnect: PropTypes.func.isRequired,
   disconnect: PropTypes.func.isRequired,
 };
