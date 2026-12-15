@@ -57,46 +57,40 @@ Run the local checks before submitting:
 
 ```sh
 npm run lint
-node --test src/wallet-session.test.js
+node --test src/wallet-session.test.js src/counter-chain.test.js
 npm run build
 ```
 
-Local verification passed for lint, the production build, and eight wallet-session tests. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
+Local verification passed for lint, the production build, and the wallet-session tests. The counter-chain regression suite uses a mock EIP-1193 provider to verify the exact increment/decrement transaction payload, account and network validation, session invalidation during account lookup, wallet errors, and malformed transaction hashes without broadcasting real transactions. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
-## Reusable address copy feedback
+If a wallet submission returns an invalid hash or an ambiguous error, the app
+cannot establish whether the transaction was broadcast. Further writes remain
+disabled until you inspect the wallet's activity and select **I checked my wallet · continue**.
+No receipt lookup or transaction link is invented without a valid hash. Explicit
+user rejection (EIP-1193 code 4001) and preflight failures permit normal retry.
+This page-local safeguard does not survive reload or cancel a wallet operation.
 
-`CopyAddressTooltip` shows success only after the browser clipboard write resolves.
-Permission denial, unavailable Clipboard API and synchronous clipboard failures
-show a generic inline error; raw browser error details are not displayed. The
-button stays disabled while its write is pending, including after its `text`
-changes. Once settled, an old address result cannot mark the new address copied
-or failed. A text change or unmount also clears the previous success timer.
-The component does not cancel an already requested browser write or erase the
-clipboard. It is a reusable export currently not mounted by the main App;
-the header wallet dialog and transaction hash copy flow are unchanged.
+Run the additional submission-boundary tests with
+`node --test src/counter-submission-uncertainty.test.js`.
 
-After the standard lint, wallet tests and build, run the local browser fixture:
-
-```sh
-npx vite --host 127.0.0.1 --port 5198 --strictPort
-```
-
-In a separate terminal:
+To reproduce the UI checks with synthetic wallet/RPC responses, run Vite on port
+5188 and use an isolated Playwright CLI session:
 
 ```sh
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-copy open about:blank --browser chrome
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-copy run-code --filename tests/browser/clipboard-result.mjs
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-copy close
+npm run dev -- --host 127.0.0.1 --port 5188 --strictPort
+# In another terminal, from the repository root:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check run-code --filename tests/browser/counter-submission-uncertainty.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check close
 ```
 
-The 13 real React StrictMode scenarios use a deferred local Clipboard API and
-controlled success-message timers. They cover pending writes, success timing,
-denial/throw/missing API, retry, address changes, unmount and embedding inside a
-form without submitting it. External requests are blocked; these fixtures do not
-read or write the system clipboard, access a wallet or use public RPC/funds.
-Dependencies and existing audit findings are unchanged.
+The callback clears storage in that test session. Require `passed: true`,
+`total: 6` and an empty `failed` list; fixture/tool errors are not regressions.
+It exercises the actual App and submission code through an inert provider,
+without signing or broadcasting real transactions. Browser checks are separate
+from the Node tests above.
 
 ## KiteAI Testnet network settings
 
@@ -129,3 +123,5 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+Closing the wallet dialog during a pending connection cancels the local connection attempt. It does not dismiss an external wallet extension prompt; dismiss that prompt in the wallet before retrying if necessary. Run cancellation regression tests with `node --test src/wallet-cancel.test.js src/wallet-session.test.js`.
