@@ -57,41 +57,40 @@ Run the local checks before submitting:
 
 ```sh
 npm run lint
-node --test src/wallet-session.test.js
+node --test src/wallet-session.test.js src/counter-chain.test.js
 npm run build
 ```
 
-Local verification passed for lint, the production build, and eight wallet-session tests. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
+Local verification passed for lint, the production build, and the wallet-session tests. The counter-chain regression suite uses a mock EIP-1193 provider to verify the exact increment/decrement transaction payload, account and network validation, session invalidation during account lookup, wallet errors, and malformed transaction hashes without broadcasting real transactions. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
-## Reusable Gas estimate helper
+If a wallet submission returns an invalid hash or an ambiguous error, the app
+cannot establish whether the transaction was broadcast. Further writes remain
+disabled until you inspect the wallet's activity and select **I checked my wallet · continue**.
+No receipt lookup or transaction link is invented without a valid hash. Explicit
+user rejection (EIP-1193 code 4001) and preflight failures permit normal retry.
+This page-local safeguard does not survive reload or cancel a wallet operation.
 
-`estimateEip1559Gas` accepts nonnegative `bigint` fees in wei and gas units.
-It keeps an explicitly configured zero priority fee, defaults an omitted tip to
-1.5 Gwei, and rounds the selected base-fee buffer and the 20% gas-unit buffer up
-using integer arithmetic. Positive finite `bufferMultiplier` numbers are
-interpreted using their JavaScript decimal string, including scientific notation.
-Invalid factors and negative/non-bigint fees or units are rejected.
+Run the additional submission-boundary tests with
+`node --test src/counter-submission-uncertainty.test.js`.
 
-`formattedMaxGwei` uses four decimal places with nonnegative half-up rounding;
-large fees are not converted to floating point. The default buffer and method
-signature remain unchanged. This reusable helper is not wired into the current
-App, does not fetch market fees, and does not build or submit a transaction.
-It does not guarantee inclusion or enforce transaction field bounds; callers
-remain responsible for validating the resulting transaction. Fee fields follow
-the [EIP-1559 specification](https://eips.ethereum.org/EIPS/eip-1559).
-
-Run its pure, offline regressions with Node22.22.0:
+To reproduce the UI checks with synthetic wallet/RPC responses, run Vite on port
+5188 and use an isolated Playwright CLI session:
 
 ```sh
-node --experimental-strip-types --test src/utils/gasEstimatorHelper.test.js
+npm run dev -- --host 127.0.0.1 --port 5188 --strictPort
+# In another terminal, from the repository root:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check run-code --filename tests/browser/counter-submission-uncertainty.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check close
 ```
 
-The flag executes the actual TypeScript helper without adding a compiler or
-runtime dependency. It does not perform TypeScript typechecking. The new eleven
-regressions are separate from the existing eight wallet-session tests. No RPC,
-wallet, signature or transaction is involved.
+The callback clears storage in that test session. Require `passed: true`,
+`total: 6` and an empty `failed` list; fixture/tool errors are not regressions.
+It exercises the actual App and submission code through an inert provider,
+without signing or broadcasting real transactions. Browser checks are separate
+from the Node tests above.
 
 ## KiteAI Testnet network settings
 
@@ -124,3 +123,5 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+Closing the wallet dialog during a pending connection cancels the local connection attempt. It does not dismiss an external wallet extension prompt; dismiss that prompt in the wallet before retrying if necessary. Run cancellation regression tests with `node --test src/wallet-cancel.test.js src/wallet-session.test.js`.
