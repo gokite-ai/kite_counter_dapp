@@ -29,10 +29,18 @@ export function createCounterReader() {
   const provider = new JsonRpcProvider(request, KITE_TESTNET_CHAIN_ID);
   const counter = new Contract(counterAddress, abi, provider);
   let closed = false;
+  const getReceipt = async (hash) => {
+    const receipt = await provider.getTransactionReceipt(hash);
+    // RPC 返回的成功回执必须属于本次广播；其他交易的结果不能释放当前写入锁。
+    if (receipt && (typeof receipt.hash !== "string" || receipt.hash.toLowerCase() !== hash.toLowerCase())) {
+      throw new Error("RPC receipt does not match the submitted transaction.");
+    }
+    return receipt;
+  };
   return {
     readCount: () => counter.getCount(),
-    waitForReceipt: (hash) => waitForReceipt(() => provider.getTransactionReceipt(hash), () => closed),
-    getReceipt: (hash) => provider.getTransactionReceipt(hash),
+    waitForReceipt: (hash) => waitForReceipt(() => getReceipt(hash), () => closed),
+    getReceipt,
     close: () => {
       closed = true;
       provider.destroy();
