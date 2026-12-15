@@ -57,81 +57,40 @@ Run the local checks before submitting:
 
 ```sh
 npm run lint
-node --test src/wallet-session.test.js
+node --test src/wallet-session.test.js src/counter-chain.test.js
 npm run build
 ```
 
-Local verification passed for lint, the production build, and eight wallet-session tests. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
+Local verification passed for lint, the production build, and the wallet-session tests. The counter-chain regression suite uses a mock EIP-1193 provider to verify the exact increment/decrement transaction payload, account and network validation, session invalidation during account lookup, wallet errors, and malformed transaction hashes without broadcasting real transactions. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
-## Reusable auto-refresh timer
+If a wallet submission returns an invalid hash or an ambiguous error, the app
+cannot establish whether the transaction was broadcast. Further writes remain
+disabled until you inspect the wallet's activity and select **I checked my wallet · continue**.
+No receipt lookup or transaction link is invented without a valid hash. Explicit
+user rejection (EIP-1193 code 4001) and preflight failures permit normal retry.
+This page-local safeguard does not survive reload or cancel a wallet operation.
 
-`AutoRefreshTimer` schedules one callback at each elapsed deadline. Its
-`intervalMs` must be finite and positive and defaults to 10,000 ms. Progress uses
-monotonic elapsed time with updates at most 200 ms apart while the browser is
-running normally. Callback identity changes use the latest callback without
-resetting the current deadline; interval changes start a fresh full period.
+Run the additional submission-boundary tests with
+`node --test src/counter-submission-uncertainty.test.js`.
 
-The callback runs from the timer event, outside React state updater functions,
-so development StrictMode replay cannot invoke it twice. Resuming after a delayed
-timer produces one refresh and starts the next period without replaying missed
-periods. Unmount cancels the scheduled callback. Browser throttling can still
-delay execution; this is not a real-time scheduler or an async-request queue.
-
-This is the reusable component introduced in #30, not a newly mounted main-App
-feature. Browser regressions mount the actual component under React18 StrictMode
-and normal mode with a controlled clock and inert callback; all external network
-traffic is blocked.
+To reproduce the UI checks with synthetic wallet/RPC responses, run Vite on port
+5188 and use an isolated Playwright CLI session:
 
 ```sh
-npm run dev -- --host 127.0.0.1 --port 5194 --strictPort
-# In another terminal:
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=timer-check open about:blank
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=timer-check run-code --filename tests/browser/refresh-timer.mjs
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=timer-check close
+npm run dev -- --host 127.0.0.1 --port 5188 --strictPort
+# In another terminal, from the repository root:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check run-code --filename tests/browser/counter-submission-uncertainty.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check close
 ```
 
-Require `passed: true`, `total: 11`, an empty `failed` list and no fixture errors.
-These scenarios are separate from the eight existing Node wallet-session tests;
-no wallet, RPC, signing or transaction occurs. This repository has no prescribed
-TypeScript typecheck; browser execution of the TSX component is not a typecheck.
-
-### Session expiry countdown
-
-`SessionExpiryCountdown` uses the same callback-purity and elapsed-deadline
-rules for a single countdown. `durationSeconds` defaults to 300 and must be a
-non-negative safe integer whose millisecond value is also safe. Changing the
-duration starts a full new countdown; changing callback identities keeps the
-current deadline. To renew a session with an unchanged duration value, explicitly
-remount the component with a new React key.
-
-Expiration runs once per countdown, outside React state updaters. A zero-second
-duration expires on the next timer event. The optional warning runs once on the
-first observed positive remaining value at or below 60 seconds, including a short
-initial duration or a delayed timer that skips past 60. It reports the observed
-remaining seconds. After expiration, callback-only rerenders do not trigger a
-second expiry. Unmount cancels pending callbacks.
-
-This reusable component is not mounted by the main App. It reports local elapsed
-time and invokes caller callbacks; it does not revoke wallet or on-chain
-authorizations. Browser throttling may delay those callbacks. The callbacks are
-not an async-request queue.
-
-Run its fourteen actual React18 browser regressions separately from the eleven
-refresh-timer scenarios and eight Node wallet-session tests:
-
-```sh
-npm run dev -- --host 127.0.0.1 --port 5195 --strictPort
-# In another terminal:
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=session-check open about:blank
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=session-check run-code --filename tests/browser/session-expiry.mjs
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=session-check close
-```
-
-Require `passed: true`, `total: 14`, an empty `failed` list and no fixture errors.
-The fixture uses fake time and inert callbacks, blocks all external requests and
-does not create or approve a session.
+The callback clears storage in that test session. Require `passed: true`,
+`total: 6` and an empty `failed` list; fixture/tool errors are not regressions.
+It exercises the actual App and submission code through an inert provider,
+without signing or broadcasting real transactions. Browser checks are separate
+from the Node tests above.
 
 ## KiteAI Testnet network settings
 
@@ -164,3 +123,5 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+Closing the wallet dialog during a pending connection cancels the local connection attempt. It does not dismiss an external wallet extension prompt; dismiss that prompt in the wallet before retrying if necessary. Run cancellation regression tests with `node --test src/wallet-cancel.test.js src/wallet-session.test.js`.
