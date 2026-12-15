@@ -88,6 +88,12 @@ export function saveWalletPreference(storage, preference) {
   }
 }
 
+function sameChainId(actual, expected) {
+  const isQuantity = (value) => typeof value === "string" && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value);
+  // 钱包链ID须是规范十六进制量；数字转换会接受异常类型，也会合并超过安全整数的不同链。
+  return isQuantity(actual) && isQuantity(expected) && actual.toLowerCase() === expected.toLowerCase();
+}
+
 export async function getWalletAccess(provider, chainId) {
   const [accounts, network] = await Promise.all([
     provider.request({ method: "eth_accounts" }),
