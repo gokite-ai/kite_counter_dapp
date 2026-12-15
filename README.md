@@ -57,13 +57,40 @@ Run the local checks before submitting:
 
 ```sh
 npm run lint
-node --test src/wallet-session.test.js
+node --test src/wallet-session.test.js src/counter-chain.test.js
 npm run build
 ```
 
-Local verification passed for lint, the production build, and eight wallet-session tests. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
+Local verification passed for lint, the production build, and the wallet-session tests. The counter-chain regression suite uses a mock EIP-1193 provider to verify the exact increment/decrement transaction payload, account and network validation, session invalidation during account lookup, wallet errors, and malformed transaction hashes without broadcasting real transactions. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
+
+If a wallet submission returns an invalid hash or an ambiguous error, the app
+cannot establish whether the transaction was broadcast. Further writes remain
+disabled until you inspect the wallet's activity and select **I checked my wallet · continue**.
+No receipt lookup or transaction link is invented without a valid hash. Explicit
+user rejection (EIP-1193 code 4001) and preflight failures permit normal retry.
+This page-local safeguard does not survive reload or cancel a wallet operation.
+
+Run the additional submission-boundary tests with
+`node --test src/counter-submission-uncertainty.test.js`.
+
+To reproduce the UI checks with synthetic wallet/RPC responses, run Vite on port
+5188 and use an isolated Playwright CLI session:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5188 --strictPort
+# In another terminal, from the repository root:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check run-code --filename tests/browser/counter-submission-uncertainty.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check close
+```
+
+The callback clears storage in that test session. Require `passed: true`,
+`total: 6` and an empty `failed` list; fixture/tool errors are not regressions.
+It exercises the actual App and submission code through an inert provider,
+without signing or broadcasting real transactions. Browser checks are separate
+from the Node tests above.
 
 ## KiteAI Testnet network settings
 
@@ -97,27 +124,4 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 
 Thank you for contributing to Kite AI - 🪁 
 
-### Zero-count decrement guard
-
-When the last successful counter read is zero, **−1** is disabled and explains
-that an increment or a new **Sync** is needed. **+1** remains available to an idle,
-connected wallet. A positive sync restores **−1**, including values above the
-JavaScript safe-integer range; a failed sync retains the previous observation.
-An unknown initial read keeps the existing write policy. Counter state is shared:
-this local observation does not replace contract checks or guarantee a later
-transaction's outcome.
-
-With Chrome installed, run the real-App regression against a local Vite server:
-
-```sh
-npm run dev -- --host 127.0.0.1 --port 5195 --strictPort
-# In another terminal:
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-zero open about:blank
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-zero run-code --filename tests/browser/counter-zero-decrement.mjs
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=counter-zero close
-```
-
-Expect `tests: 7`, `passed: 7` and `pageErrors: []`. The fixture uses the actual App,
-wallet-connection and Ethers paths with synthetic extension/RPC responses; other
-external requests are denied. It never broadcasts or confirms a real transaction.
-The existing lint, wallet-session tests and build remain required.
+Closing the wallet dialog during a pending connection cancels the local connection attempt. It does not dismiss an external wallet extension prompt; dismiss that prompt in the wallet before retrying if necessary. Run cancellation regression tests with `node --test src/wallet-cancel.test.js src/wallet-session.test.js`.
