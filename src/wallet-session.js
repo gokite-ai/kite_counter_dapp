@@ -9,21 +9,41 @@ export function createRevisionGuard() {
   };
 }
 
+// Chain IDs are JSON-RPC quantities, not coercible JavaScript values.
+function matchesChainId(value, expected) {
+  return typeof value === 'string' && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value) &&
+    BigInt(value) === BigInt(expected);
+}
+
+export async function ensureKiteNetwork(provider, params, isCurrent = () => true) {
+  if (!isCurrent()) return;
+  const chainId = await provider.request({ method: 'eth_chainId' });
+  if (!isCurrent()) return;
+  if (!matchesChainId(chainId, params.chainId)) {
+    await selectKiteNetwork(provider, params, isCurrent);
+  }
+}
+
 // EIP-3085 does not promise that adding a chain selects it.
-export async function selectKiteNetwork(ethereum, params) {
+export async function selectKiteNetwork(ethereum, params, isCurrent = () => true) {
   const switchChain = () => ethereum.request({
     method: 'wallet_switchEthereumChain',
     params: [{ chainId: params.chainId }],
   });
+  if (!isCurrent()) return;
   try {
     await switchChain();
   } catch (error) {
+    if (!isCurrent()) return;
     if (error?.code !== 4902) throw error;
     await ethereum.request({ method: 'wallet_addEthereumChain', params: [params] });
+    if (!isCurrent()) return;
     await switchChain();
   }
+  if (!isCurrent()) return;
   const selected = await ethereum.request({ method: 'eth_chainId' });
-  if (Number(selected) !== Number(params.chainId)) {
+  if (!isCurrent()) return;
+  if (!matchesChainId(selected, params.chainId)) {
     throw new Error('Kite AI Testnet was not selected.');
   }
 }
@@ -68,13 +88,31 @@ export function saveWalletPreference(storage, preference) {
   }
 }
 
+function sameChainId(actual, expected) {
+  const isQuantity = (value) => typeof value === "string" && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value);
+  // 钱包链ID须是规范十六进制量；数字转换会接受异常类型，也会合并超过安全整数的不同链。
+  return isQuantity(actual) && isQuantity(expected) && actual.toLowerCase() === expected.toLowerCase();
+}
+
 export async function getWalletAccess(provider, chainId) {
   const [accounts, network] = await Promise.all([
     provider.request({ method: "eth_accounts" }),
     provider.request({ method: "eth_chainId" }),
   ]);
-  const account = Array.isArray(accounts) ? accounts[0] : null;
-  if (Number(network) !== Number(chainId) || typeof account !== "string" ||
+  const account = accounts?.[0];
+  if (!matchesChainId(network, chainId) || typeof account !== "string" ||
       !/^0x[0-9a-f]{40}$/i.test(account)) return null;
   return account.toLowerCase();
+}
+
+
+// Invalidate a pending attempt before releasing its busy flag. A late
+// completion must not release a newer attempt or remove its listeners.
+export function cancelPendingConnection(guard, busy, removeListeners) {
+  if (!busy.current) return false;
+  guard.invalidate();
+  busy.current = false;
+  removeListeners.current?.();
+  removeListeners.current = null;
+  return true;
 }

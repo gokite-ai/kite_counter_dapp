@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useModalSubmission } from '../hooks/useModalSubmission';
 
 interface ResetConfirmSliderProps {
   isOpen: boolean;
@@ -12,22 +13,22 @@ export const ResetConfirmSlider: React.FC<ResetConfirmSliderProps> = ({
   onConfirmReset,
 }) => {
   const [sliderValue, setSliderValue] = useState(0);
-  const [isResetting, setIsResetting] = useState(false);
+  const { submitting: isResetting, failed, submit } = useModalSubmission(isOpen, onClose);
+
+  useEffect(() => {
+    // 失败后和重新打开时均要求重新滑动，不能沿用上一次的满格确认。
+    if (!isOpen || !isResetting) setSliderValue(0);
+  }, [isOpen, isResetting]);
 
   if (!isOpen) return null;
 
   const handleSliderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isResetting) return;
     const val = Number(e.target.value);
     setSliderValue(val);
     if (val >= 100) {
-      try {
-        setIsResetting(true);
-        await onConfirmReset();
-        onClose();
-      } finally {
-        setIsResetting(false);
-        setSliderValue(0);
-      }
+      // 同步抛错可能被React批处理成一次渲染，不能仅靠loading的变化复位。
+      if (await submit(onConfirmReset)) setSliderValue(0);
     }
   };
 
@@ -54,6 +55,10 @@ export const ResetConfirmSlider: React.FC<ResetConfirmSliderProps> = ({
             <span>{sliderValue}%</span>
           </div>
         </div>
+
+        {failed && <p role="alert" className="mt-3 text-xs text-red-300">
+          Unable to complete the reset. Check your wallet or transaction status before trying again.
+        </p>}
 
         <div className="mt-6 flex justify-end">
           <button
