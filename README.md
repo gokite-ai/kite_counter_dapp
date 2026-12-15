@@ -57,70 +57,40 @@ Run the local checks before submitting:
 
 ```sh
 npm run lint
-node --test src/wallet-session.test.js
+node --test src/wallet-session.test.js src/counter-chain.test.js
 npm run build
 ```
 
-Local verification passed for lint, the production build, and eight wallet-session tests. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
+Local verification passed for lint, the production build, and the wallet-session tests. The counter-chain regression suite uses a mock EIP-1193 provider to verify the exact increment/decrement transaction payload, account and network validation, session invalidation during account lookup, wallet errors, and malformed transaction hashes without broadcasting real transactions. Chrome verification with simulated wallets and receipts covered the header dialog on mobile, wallet selection, approval, refusal and retry, keyboard dismissal, silent restore, both single-step calls, broadcast tracking, timeout recovery, and reverted transactions. The no-wallet count also loaded from the real Kite Testnet RPC in Chrome. Wallet-extension signing and real testnet write transactions are pending manual verification.
 
 Counter state is shared with other users. Use the wallet request and KiteScan receipt to verify the transaction method and result. Activity is kept for the current page, so save the KiteScan link if you intend to reload while a transaction is pending.
 
-## Reusable RPC health hook
+If a wallet submission returns an invalid hash or an ambiguous error, the app
+cannot establish whether the transaction was broadcast. Further writes remain
+disabled until you inspect the wallet's activity and select **I checked my wallet · continue**.
+No receipt lookup or transaction link is invented without a valid hash. Explicit
+user rejection (EIP-1193 code 4001) and preflight failures permit normal retry.
+This page-local safeguard does not survive reload or cancel a wallet operation.
 
-`useNetworkHealthIndicator(rpcEndpoint, checkIntervalMs)` probes the supplied
-endpoint with read-only `eth_blockNumber`. It requires a successful HTTP reply
-and a matching JSON-RPC response containing a valid hexadecimal block quantity.
-The observed latency selects `optimal` below 350 ms or `degraded` otherwise;
-HTTP/RPC/parse/timeout failures select `offline`. `lastChecked === 0` means there
-is no completed observation yet, including immediately after an endpoint change.
-It must not be presented as an observed outage or a healthy connection.
+Run the additional submission-boundary tests with
+`node --test src/counter-submission-uncertainty.test.js`.
 
-Probes have an eight-second deadline, do not overlap, and are aborted on endpoint
-changes and unmount. The hook remains a reusable module; this change does not
-wire it into the main App or prove the chain ID, freshness, finality, wallet
-connectivity or transaction settlement.
-
-Browser regressions mount the actual hook through the local fixture and control
-fetch replies and time. Start Vite on port 5193, then run:
+To reproduce the UI checks with synthetic wallet/RPC responses, run Vite on port
+5188 and use an isolated Playwright CLI session:
 
 ```sh
-npm run dev -- --host 127.0.0.1 --port 5193 --strictPort
-# In another terminal:
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=health-check open about:blank
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=health-check run-code --filename tests/browser/network-health.mjs
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=health-check close
+npm run dev -- --host 127.0.0.1 --port 5188 --strictPort
+# In another terminal, from the repository root:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check run-code --filename tests/browser/counter-submission-uncertainty.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check close
 ```
 
-Require `passed: true`, `total: 11`, an empty `failed` list and no fixture errors.
-All external requests are blocked; no wallet, public RPC, signing or transfer is
-used. These browser scenarios are separate from the existing Node tests.
-
-`NetworkIndicatorBadge` displays `Not checked` when no observation is supplied;
-it no longer invents a green 120 ms result. Pass the Hook result as
-`<NetworkIndicatorBadge health={health} />` to show its completed status and
-latency. Pending/reset observations (`lastChecked === 0`) stay unobserved, while
-completed failures show `Offline`, rather than a successful-looking zero latency.
-Malformed observations do not fall back to a separate latency prop. Explicit
-finite nonnegative `latencyMs` remains supported with its original 300 ms display
-threshold; a supplied Hook result uses the Hook's status/350 ms threshold.
-The Badge itself performs no fetch, and its chain name/ID are configured labels,
-not independently verified chain identity. Neither module is mounted by App.
-
-The additional presentation/integration suite mounts the actual Badge and, for
-probe scenarios, the actual fixed Hook. Run Vite on port 5198 and execute:
-
-```sh
-npm run dev -- --host 127.0.0.1 --port 5198 --strictPort
-# In another terminal:
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=network-badge open about:blank
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=network-badge run-code --filename tests/browser/network-badge.mjs
-npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=network-badge close
-```
-
-Require fifteen passing Badge scenario groups, in addition to the eleven Hook
-cases. The Badge-original comparison retains the fixed Hook to isolate the
-presentation bug; it is separate from replaying the original Hook. All transport
-responses are controlled in-browser and no public RPC or wallet is accessed.
+The callback clears storage in that test session. Require `passed: true`,
+`total: 6` and an empty `failed` list; fixture/tool errors are not regressions.
+It exercises the actual App and submission code through an inert provider,
+without signing or broadcasting real transactions. Browser checks are separate
+from the Node tests above.
 
 ## KiteAI Testnet network settings
 
@@ -153,3 +123,5 @@ We welcome contributions from the community to improve and expand the **Kite AI 
 - Open an Issue for bug reports, improvements, or feature suggestions.  
 
 Thank you for contributing to Kite AI - 🪁 
+
+Closing the wallet dialog during a pending connection cancels the local connection attempt. It does not dismiss an external wallet extension prompt; dismiss that prompt in the wallet before retrying if necessary. Run cancellation regression tests with `node --test src/wallet-cancel.test.js src/wallet-session.test.js`.

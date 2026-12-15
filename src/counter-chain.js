@@ -11,6 +11,7 @@ async function waitForReceipt(getReceipt, isClosed) {
   while (!isClosed() && Date.now() < deadline) {
     try {
       const receipt = await getReceipt();
+      if (isClosed() || Date.now() >= deadline) return null;
       if (receipt) return receipt;
     } catch {
       // Transient RPC errors do not establish the transaction outcome.
@@ -29,10 +30,18 @@ export function createCounterReader() {
   const provider = new JsonRpcProvider(request, KITE_TESTNET_CHAIN_ID);
   const counter = new Contract(counterAddress, abi, provider);
   let closed = false;
+  const getReceipt = async (hash) => {
+    const receipt = await provider.getTransactionReceipt(hash);
+    // RPC 返回的成功回执必须属于本次广播；其他交易的结果不能释放当前写入锁。
+    if (receipt && (typeof receipt.hash !== "string" || receipt.hash.toLowerCase() !== hash.toLowerCase())) {
+      throw new Error("RPC receipt does not match the submitted transaction.");
+    }
+    return receipt;
+  };
   return {
     readCount: () => counter.getCount(),
-    waitForReceipt: (hash) => waitForReceipt(() => provider.getTransactionReceipt(hash), () => closed),
-    getReceipt: (hash) => provider.getTransactionReceipt(hash),
+    waitForReceipt: (hash) => waitForReceipt(() => getReceipt(hash), () => closed),
+    getReceipt,
     close: () => {
       closed = true;
       provider.destroy();
@@ -46,10 +55,19 @@ export async function sendCounterTransaction(session, action) {
   if (!session.isActive() || activeAccount !== account) {
     throw new Error("Wallet account or network changed. Reconnect and try again.");
   }
-  const hash = await provider.request({
-    method: "eth_sendTransaction",
-    params: [{ from: account, to: counterAddress, chainId: KITE_TESTNET_PARAMS.chainId, data: abi.encodeFunctionData(action), value: "0x0" }],
-  });
-  if (!isHexString(hash, 32)) throw new Error("The wallet did not return a transaction hash. Check its activity before retrying.");
+  let hash;
+  try {
+    hash = await provider.request({
+      method: "eth_sendTransaction",
+      params: [{ from: account, to: counterAddress, chainId: KITE_TESTNET_PARAMS.chainId, data: abi.encodeFunctionData(action), value: "0x0" }],
+    });
+  } catch (error) {
+    if (error?.code === 4001) throw error;
+    // 请求已交给钱包：响应失败不能证明未广播，重试前必须核对原操作。
+    throw Object.assign(new Error("The wallet did not confirm the submission outcome. Check its activity before retrying.", { cause: error }), { transactionUncertain: true });
+  }
+  if (!isHexString(hash, 32)) {
+    throw Object.assign(new Error("The wallet did not return a transaction hash. Check its activity before retrying."), { transactionUncertain: true });
+  }
   return hash;
 }
