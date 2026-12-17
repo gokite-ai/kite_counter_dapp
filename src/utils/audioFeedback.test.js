@@ -149,3 +149,21 @@ test('unsupported audio, constructor failure, webkit fallback and server renderi
   delete globalThis.window;
   assert.doesNotThrow(() => webkit.play());
 });
+
+test('a burst while audio resumes queues a single tone instead of overlapping tones', async (t) => {
+  const { play, contexts } = await fixture(t, { state: 'suspended' });
+  play(587.33);
+  const ctx = contexts[0];
+  const pendingResume = ctx.finishResume;
+  play(700);
+  play(880);
+  assert.equal(ctx.finishResume, pendingResume);
+  assert.equal(ctx.oscillators.length, 0);
+  pendingResume();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(ctx.oscillators.length, 1);
+  assert.deepEqual(ctx.oscillators[0].frequencyValue, [880, 10]);
+  play(440);
+  assert.equal(ctx.oscillators.length, 2);
+});

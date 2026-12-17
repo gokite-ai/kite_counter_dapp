@@ -1,5 +1,6 @@
 // 一个页面复用一个上下文；每次链上确认只创建短音节点，不累积系统音频资源。
 let audioContext: AudioContext | undefined;
+const pendingTones = new WeakMap<AudioContext, { frequency: number; duration: number }>();
 
 function playTone(ctx: AudioContext, frequency: number, duration: number): void {
   let osc: OscillatorNode | undefined;
@@ -41,10 +42,25 @@ export function playCounterClick(frequency = 587.33, duration = 0.08): void {
     }
     const ctx = audioContext;
     if (ctx.state !== 'running') {
-      // 自动播放被阻止时不提前积累振荡器；恢复失败保持静默，不产生未处理的 Promise。
-      void ctx.resume().then(() => {
-        if (ctx.state === 'running') playTone(ctx, frequency, duration);
-      }).catch(() => {});
+      // 恢复期间只排入最近一次反馈，避免多个恢复回调同时播放提示音。
+      const pending = pendingTones.get(ctx);
+      if (pending) {
+        pending.frequency = frequency;
+        pending.duration = duration;
+        return;
+      }
+      const tone = { frequency, duration };
+      pendingTones.set(ctx, tone);
+      try {
+        void ctx.resume().then(() => {
+          pendingTones.delete(ctx);
+          if (ctx === audioContext && ctx.state === 'running') {
+            playTone(ctx, tone.frequency, tone.duration);
+          }
+        }).catch(() => { pendingTones.delete(ctx); });
+      } catch {
+        pendingTones.delete(ctx);
+      }
       return;
     }
     playTone(ctx, frequency, duration);
