@@ -87,7 +87,7 @@ npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=submission-check cl
 ```
 
 The callback clears storage in that test session. Require `passed: true`,
-`total: 6` and an empty `failed` list; fixture/tool errors are not regressions.
+`total: 7` and an empty `failed` list; fixture/tool errors are not regressions.
 It exercises the actual App and submission code through an inert provider,
 without signing or broadcasting real transactions. Browser checks are separate
 from the Node tests above.

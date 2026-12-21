@@ -113,9 +113,12 @@ function App() {
     } catch (error) {
       const uncertain = error?.transactionUncertain === true;
       setTransaction(uncertain ? { type, status: "unconfirmed" } : null);
+      const message = error?.message;
       setTransactionError(error?.code === 4001
         ? "Transaction rejected in the wallet."
-        : error?.message || "The wallet could not submit the transaction. Check its activity before retrying.");
+        : typeof message === "string" && message.trim()
+          ? message
+          : "The wallet could not submit the transaction. Check its activity before retrying.");
       // 未得到哈希也可能已广播；保留写锁，交由用户核对钱包后明确解锁。
       writeLocked.current = uncertain;
       return;
