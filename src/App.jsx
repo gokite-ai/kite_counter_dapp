@@ -113,8 +113,9 @@ function App() {
     } catch (error) {
       const uncertain = error?.transactionUncertain === true;
       setTransaction(uncertain ? { type, status: "unconfirmed" } : null);
-      const message = error?.message;
-      setTransactionError(error?.code === 4001
+      const rejected = error?.code === 4001;
+      const message = rejected ? undefined : error?.message;
+      setTransactionError(rejected
         ? "Transaction rejected in the wallet."
         : typeof message === "string" && message.trim()
           ? message

@@ -38,6 +38,9 @@ async (page) => {
         if (mode === 'malformed') return '0x1234';
         if (mode === 'transport') throw new Error('synthetic transport timeout');
         if (mode === 'rejected') throw Object.assign(new Error('synthetic rejection'), { code: 4001 });
+        if (mode === 'rejected-getter') {
+          throw { code: 4001, get message() { throw new Error('Unexpected rejection message access'); } };
+        }
         if (mode === 'valid') return '0x' + 'ab'.repeat(32);
         throw new Error('Unexpected submission mode');
       },
@@ -47,7 +50,7 @@ async (page) => {
   const increment = () => page.getByRole('button', { name: '+1', exact: true });
   const sends = () => page.evaluate(() => window.__counterWalletCalls.filter(method => method === 'eth_sendTransaction').length);
   const results = [];
-  for (const mode of ['missing', 'malformed', 'transport', 'rejected', 'preflight', 'preflight-object', 'valid']) {
+  for (const mode of ['missing', 'malformed', 'transport', 'rejected', 'rejected-getter', 'preflight', 'preflight-object', 'valid']) {
     try {
       await page.goto('http://127.0.0.1:5188/');
       await page.getByRole('button', { name: 'Connect wallet', exact: true }).click();
@@ -88,6 +91,12 @@ async (page) => {
       } else if (mode === 'valid') {
         passed = before === 1 && !enabled && !decrementEnabled && !acknowledgementVisible &&
           await page.locator('a[href="https://testnet.kitescan.ai/tx/' + '0x' + 'ab'.repeat(32) + '"]').count() === 1;
+      } else if (mode === 'rejected-getter') {
+        const message = await page.getByRole('alert').textContent();
+        await page.evaluate(() => { window.__counterMode = 'valid'; });
+        await increment().click();
+        await page.getByText('Broadcast · waiting for confirmation', { exact: true }).waitFor();
+        passed = message === 'Transaction rejected in the wallet.' && before === 1 && await sends() === 2;
       } else {
         const expected = {
           rejected: 'Transaction rejected in the wallet.',
