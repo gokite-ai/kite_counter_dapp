@@ -34,6 +34,19 @@ function replyTo(payload, observed) {
     : rpcReply(payload, observed);
 }
 
+function parsePayload(raw, observed) {
+  try {
+    return { ok: true, payload: JSON.parse(raw) };
+  } catch {
+    observed.add("parse_error");
+    return { ok: false, payload: null };
+  }
+}
+
+function parseErrorReply() {
+  return { jsonrpc: "2.0", id: null, error: { code: -32700, message: "invalid JSON payload" } };
+}
+
 async function checkCounterReads(provider, observed) {
   assert.equal((await provider.getNetwork()).chainId, 2368n);
   assert.equal(await provider.getBlockNumber(), 42);
@@ -48,8 +61,9 @@ test("locked ethers transport reads the counter and propagates errors over HTTP"
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
+    const parsed = parsePayload(body, observed);
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify(replyTo(JSON.parse(body), observed)));
+    response.end(JSON.stringify(parsed.ok ? replyTo(parsed.payload, observed) : parseErrorReply()));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -70,7 +84,8 @@ test("overridden ethers WebSocket transport reads, answers ping and releases con
     server.on("connection", (client) => {
       client.once("pong", () => resolve(true));
       client.on("message", (message) => {
-        client.send(JSON.stringify(replyTo(JSON.parse(message.toString()), observed)));
+        const parsed = parsePayload(message.toString(), observed);
+        client.send(JSON.stringify(parsed.ok ? replyTo(parsed.payload, observed) : parseErrorReply()));
       });
       client.ping("counter-transport-fixture");
     });
@@ -84,4 +99,29 @@ test("overridden ethers WebSocket transport reads, answers ping and releases con
   });
   await checkCounterReads(provider, observed);
   assert.equal(await pong, true);
+});
+
+test("HTTP fixture rejects malformed JSON-RPC payloads without crashing", { timeout: 10000 }, async (t) => {
+  const observed = new Set();
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const parsed = parsePayload(body, observed);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(parsed.ok ? replyTo(parsed.payload, observed) : parseErrorReply()));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const response = await fetch(`http://127.0.0.1:${server.address().port}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{not-json",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), parseErrorReply());
+  assert.deepEqual([...observed], ["parse_error"]);
 });
