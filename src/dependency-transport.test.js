@@ -12,6 +12,9 @@ const { WebSocketServer } = sdkRequire("ws");
 const mockCounter = "0x1111111111111111111111111111111111111111";
 
 function rpcReply(request, observed) {
+  if (request === null || typeof request !== "object" || typeof request.method !== "string") {
+    return { jsonrpc: "2.0", id: request?.id ?? null, error: { code: -32600, message: "invalid fixture request" } };
+  }
   observed.add(request.method);
   const envelope = { jsonrpc: "2.0", id: request.id };
   switch (request.method) {
