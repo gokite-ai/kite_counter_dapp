@@ -22,14 +22,12 @@ function multiplyCeil(value: bigint, multiplier: number): bigint {
   return (value * numerator + denominator - 1n) / denominator;
 }
 
-export function estimateEip1559Gas(
-  input: GasEstimateInput,
-  estimatedUnits: bigint = BigInt(50000)
-): GasEstimateOutput {
-  // 每个输入只读取一次；零小费是明确配置，不能被默认值覆盖。
-  const baseFee = input.baseFeePerGas;
-  const priorityFee = input.maxPriorityFeePerGas ?? 1500000000n;
-  const multiplier = input.bufferMultiplier ?? 1.15;
+function validateGasEstimateInputs(
+  baseFee: bigint,
+  priorityFee: bigint,
+  estimatedUnits: bigint,
+  multiplier: number
+): void {
   if (typeof baseFee !== 'bigint' || baseFee < 0n ||
       typeof priorityFee !== 'bigint' || priorityFee < 0n ||
       typeof estimatedUnits !== 'bigint' || estimatedUnits < 0n) {
@@ -38,6 +36,17 @@ export function estimateEip1559Gas(
   if (!Number.isFinite(multiplier) || multiplier <= 0) {
     throw new RangeError('Gas buffer multiplier must be finite and positive');
   }
+}
+
+export function estimateEip1559Gas(
+  input: GasEstimateInput,
+  estimatedUnits: bigint = BigInt(50000)
+): GasEstimateOutput {
+  // 每个输入只读取一次；零小费是明确配置，不能被默认值覆盖。
+  const baseFee = input.baseFeePerGas;
+  const priorityFee = input.maxPriorityFeePerGas ?? 1500000000n;
+  const multiplier = input.bufferMultiplier ?? 1.15;
+  validateGasEstimateInputs(baseFee, priorityFee, estimatedUnits, multiplier);
 
   const bufferedBase = multiplyCeil(baseFee, multiplier);
   const maxFee = bufferedBase + priorityFee;
