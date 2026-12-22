@@ -34,3 +34,19 @@ test('closing an idle or connected dialog preserves revision and listeners', () 
   assert.equal(guard.isCurrent(revision), true);
   assert.equal(listeners.current, cleanup);
 });
+
+test('cancelling twice is a no-op once listeners are cleared', () => {
+  const guard = createRevisionGuard();
+  const busy = { current: true };
+  let removed = 0;
+  const listeners = { current: () => removed++ };
+  assert.equal(cancelPendingConnection(guard, busy, listeners), true);
+  assert.equal(removed, 1);
+  assert.equal(listeners.current, null);
+  const revision = guard.capture();
+  busy.current = true;
+  assert.equal(cancelPendingConnection(guard, busy, listeners), false);
+  assert.equal(removed, 1);
+  assert.equal(busy.current, true);
+  assert.equal(guard.isCurrent(revision), true);
+});
