@@ -154,16 +154,34 @@ test('a burst while audio resumes queues a single tone instead of overlapping to
   const { play, contexts } = await fixture(t, { state: 'suspended' });
   play(587.33);
   const ctx = contexts[0];
-  const pendingResume = ctx.finishResume;
+  const firstResume = ctx.finishResume;
   play(700);
   play(880);
-  assert.equal(ctx.finishResume, pendingResume);
+  assert.notEqual(ctx.finishResume, firstResume);
   assert.equal(ctx.oscillators.length, 0);
-  pendingResume();
+  // Model a context where only a later resume call makes progress.
+  ctx.finishResume();
+  firstResume();
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(ctx.oscillators.length, 1);
   assert.deepEqual(ctx.oscillators[0].frequencyValue, [880, 10]);
   play(440);
   assert.equal(ctx.oscillators.length, 2);
+});
+
+test('a rejected earlier resume does not discard an outstanding later tone', async (t) => {
+  const { play, contexts } = await fixture(t, { state: 'suspended' });
+  play(440);
+  const ctx = contexts[0];
+  const rejectFirst = ctx.rejectResume;
+  play(880, 0.2);
+  const finishSecond = ctx.finishResume;
+  rejectFirst(new Error('temporary failure'));
+  await Promise.resolve();
+  finishSecond();
+  await Promise.resolve();
+  assert.equal(ctx.oscillators.length, 1);
+  assert.deepEqual(ctx.oscillators[0].frequencyValue, [880, 10]);
+  assert.equal(ctx.oscillators[0].stopTime, 10.2);
 });

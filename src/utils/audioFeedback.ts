@@ -1,6 +1,6 @@
 // 一个页面复用一个上下文；每次链上确认只创建短音节点，不累积系统音频资源。
 let audioContext: AudioContext | undefined;
-const pendingTones = new WeakMap<AudioContext, { frequency: number; duration: number }>();
+const pendingTones = new WeakMap<AudioContext, { frequency: number; duration: number; attempts: number }>();
 
 function playTone(ctx: AudioContext, frequency: number, duration: number): void {
   let osc: OscillatorNode | undefined;
@@ -42,27 +42,31 @@ export function playCounterClick(frequency = 587.33, duration = 0.08): void {
     }
     const ctx = audioContext;
     if (ctx.state !== 'running') {
-      // 恢复期间只排入最近一次反馈，避免多个恢复回调同时播放提示音。
-      const pending = pendingTones.get(ctx);
-      if (pending) {
-        pending.frequency = frequency;
-        pending.duration = duration;
-        return;
-      }
-      const tone = { frequency, duration };
+      // 每次确认仍可尝试恢复，但同一批恢复只播放最近的一次提示音。
+      const tone = pendingTones.get(ctx) ?? { frequency, duration, attempts: 0 };
+      tone.frequency = frequency;
+      tone.duration = duration;
+      tone.attempts++;
       pendingTones.set(ctx, tone);
-      try {
-        void ctx.resume().then(() => {
+
+      const settle = (resumed: boolean) => {
+        if (pendingTones.get(ctx) !== tone) return;
+        tone.attempts--;
+        if (resumed && ctx === audioContext && ctx.state === 'running') {
           pendingTones.delete(ctx);
-          if (ctx === audioContext && ctx.state === 'running') {
-            playTone(ctx, tone.frequency, tone.duration);
-          }
-        }).catch(() => { pendingTones.delete(ctx); });
+          playTone(ctx, tone.frequency, tone.duration);
+        } else if (tone.attempts === 0) {
+          pendingTones.delete(ctx);
+        }
+      };
+      try {
+        void ctx.resume().then(() => settle(true)).catch(() => settle(false));
       } catch {
-        pendingTones.delete(ctx);
+        settle(false);
       }
       return;
     }
+    pendingTones.delete(ctx);
     playTone(ctx, frequency, duration);
   } catch {
     // 浏览器不支持音频或上下文不可用时保持原有的非阻塞行为。
