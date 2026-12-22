@@ -149,3 +149,13 @@ test('unsupported audio, constructor failure, webkit fallback and server renderi
   delete globalThis.window;
   assert.doesNotThrow(() => webkit.play());
 });
+
+test('a zero-duration tone schedules no stop and still releases its nodes', async (t) => {
+  const { play, contexts } = await fixture(t);
+  assert.doesNotThrow(() => play(440, 0));
+  const [osc] = contexts[0].oscillators;
+  assert.equal(osc.started, true);
+  assert.equal(osc.stopTime, undefined);
+  assert.equal(osc.disconnected, true);
+  assert.equal(contexts[0].gains[0].disconnected, true);
+});
