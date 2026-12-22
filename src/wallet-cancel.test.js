@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRevisionGuard, cancelPendingConnection } from './wallet-session.js';
 
+/**
+ * Verifies that cancelling an in-flight connection releases the busy flag,
+ * removes the active listeners, and invalidates any late completion callback.
+ *
+ * The pending promise captures the old revision; after cancellation and a new
+ * revision is created, resolving the old promise must not clear the busy flag.
+ */
 test('cancel releases pending connection and invalidates late completion', async () => {
   const guard = createRevisionGuard();
   const busy = { current: true };
@@ -24,6 +31,10 @@ test('cancel releases pending connection and invalidates late completion', async
   assert.equal(guard.isCurrent(next), true);
 });
 
+/**
+ * Verifies that cancelling when no connection is pending is a no-op: the
+ * current revision remains valid and active listeners are left untouched.
+ */
 test('closing an idle or connected dialog preserves revision and listeners', () => {
   const guard = createRevisionGuard();
   const revision = guard.capture();
