@@ -5,10 +5,12 @@ import { flushSync } from "react-dom";
 import NetworkIndicatorBadge from "../../src/components/NetworkIndicatorBadge";
 import { useNetworkHealthIndicator } from "../../src/hooks/useNetworkHealthIndicator";
 
+const DEFAULT_ENDPOINT = "https://health-a.invalid";
 const root = createRoot(document.getElementById("root"));
-let endpoint = "https://health-a.invalid";
+let endpoint = DEFAULT_ENDPOINT;
 window.__badgeReady = false;
 window.__badgeHealth = null;
+window.__badgeEndpoint = endpoint;
 
 export function Probe() {
   const health = useNetworkHealthIndicator(endpoint, 1000);
@@ -20,8 +22,9 @@ window.__renderBadge = (props = {}) => {
   flushSync(() => root.render(<div id="badge-host"><NetworkIndicatorBadge {...props} /></div>));
   window.__badgeReady = true;
 };
-window.__renderBadgeProbe = (value = "https://health-a.invalid") => {
-  endpoint = value;
+window.__renderBadgeProbe = (value = DEFAULT_ENDPOINT) => {
+  endpoint = typeof value === "string" && value.trim() ? value.trim() : DEFAULT_ENDPOINT;
+  window.__badgeEndpoint = endpoint;
   flushSync(() => root.render(<Probe />));
 };
 window.__unmountBadge = () => flushSync(() => root.unmount());
