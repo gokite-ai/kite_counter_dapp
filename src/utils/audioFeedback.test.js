@@ -9,6 +9,38 @@ const source = await readFile(new URL('./audioFeedback.ts', import.meta.url), 'u
 const { code } = await transformWithEsbuild(source, 'audioFeedback.ts', { loader: 'ts' });
 let moduleId = 0;
 
+function createFakeOscillator(options) {
+  const osc = {
+    onended: null,
+    frequency: { setValueAtTime(value, time) { osc.frequencyValue = [value, time]; } },
+    connect(node) { osc.output = node; },
+    disconnect() { osc.disconnected = true; },
+    start() { osc.started = true; },
+    stop(time) {
+      if (options.stopError) throw new Error('scheduling unavailable');
+      osc.stopTime = time;
+    },
+  };
+  return osc;
+}
+
+function createFakeGain() {
+  const gain = {
+    gain: {
+      setValueAtTime(value, time) { gain.initial = [value, time]; },
+      exponentialRampToValueAtTime(value, time) { gain.ramp = [value, time]; },
+    },
+    connect(node) { gain.output = node; },
+    disconnect() { gain.disconnected = true; },
+  };
+  return gain;
+}
+
+function resolveAudioContextCtor(windowValue) {
+  if (typeof windowValue === 'undefined' || windowValue === null) return undefined;
+  return windowValue.AudioContext ?? windowValue.webkitAudioContext;
+}
+
 async function fixture(t, options = {}) {
   const contexts = [];
   class AudioContext {
@@ -22,29 +54,12 @@ async function fixture(t, options = {}) {
       contexts.push(this);
     }
     createOscillator() {
-      const osc = {
-        onended: null,
-        frequency: { setValueAtTime(value, time) { osc.frequencyValue = [value, time]; } },
-        connect(node) { osc.output = node; },
-        disconnect() { osc.disconnected = true; },
-        start() { osc.started = true; },
-        stop(time) {
-          if (options.stopError) throw new Error('scheduling unavailable');
-          osc.stopTime = time;
-        },
-      };
+      const osc = createFakeOscillator(options);
       this.oscillators.push(osc);
       return osc;
     }
     createGain() {
-      const gain = {
-        gain: {
-          setValueAtTime(value, time) { gain.initial = [value, time]; },
-          exponentialRampToValueAtTime(value, time) { gain.ramp = [value, time]; },
-        },
-        connect(node) { gain.output = node; },
-        disconnect() { gain.disconnected = true; },
-      };
+      const gain = createFakeGain();
       this.gains.push(gain);
       return gain;
     }
@@ -58,6 +73,7 @@ async function fixture(t, options = {}) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const windowValue = options.unsupported ? {} : options.webkit
     ? { webkitAudioContext: AudioContext } : { AudioContext };
+  assert.equal(resolveAudioContextCtor(windowValue), options.unsupported ? undefined : AudioContext);
   Object.defineProperty(globalThis, 'window', { configurable: true, value: windowValue });
   t.after(() => {
     if (original) Object.defineProperty(globalThis, 'window', original);
