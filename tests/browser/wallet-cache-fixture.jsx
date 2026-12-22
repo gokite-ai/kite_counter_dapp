@@ -58,6 +58,13 @@ export function Probe() {
 
 window.__setCacheMode = value => { mode = value; };
 window.__readNativeCache = () => get(key);
+window.__cacheStorage = () => {
+  try {
+    return { accessible: true, storage: window.localStorage, error: null };
+  } catch (caught) {
+    return { accessible: false, storage: null, error: String(caught) };
+  }
+};
 window.__unmountCache = () => flushSync(() => root.unmount());
 window.__actCache = (action, address) => {
   let error = null;
