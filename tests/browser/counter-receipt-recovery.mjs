@@ -24,7 +24,9 @@ async (page) => {
 
   page.setDefaultTimeout(5000);
   await page.clock.install();
-  await page.addInitScript(txHash => {
+  await page.addInitScript(({ appOrigin, txHash }) => {
+    if (location.origin !== appOrigin) return;
+    localStorage.removeItem('kite-counter.wallet');
     window.sends = 0;
     Object.defineProperty(window, 'ethereum', { configurable: true, value: {
       on() {},
@@ -37,7 +39,7 @@ async (page) => {
         return txHash;
       },
     } });
-  }, hash);
+  }, { appOrigin: origin, txHash: hash });
 
   let count, lookups, responses;
   const answer = query => {
@@ -79,11 +81,11 @@ async (page) => {
     try {
       await page.goto(origin);
       await counter.getByText('7', { exact: true }).waitFor();
+      // Allow silent wallet restoration to run and expire ethers' short read cache.
+      await page.clock.fastForward(1000);
       await button('Connect wallet').click();
       await button('Browser wallet').click();
       await button('Done').click();
-      // Expire ethers' short read cache before expecting a fresh count or receipt.
-      await page.clock.fastForward(1000);
       await Promise.all([waitForLookup(), button('+1').click()]);
 
       if (scenario === 'recovery') {
