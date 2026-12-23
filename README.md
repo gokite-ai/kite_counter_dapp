@@ -92,6 +92,25 @@ It exercises the actual App and submission code through an inert provider,
 without signing or broadcasting real transactions. Browser checks are separate
 from the Node tests above.
 
+### Counter receipt recovery
+
+With the same Vite server running on port 5188, run these commands from the
+repository root in a fresh Playwright session:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=receipt-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=receipt-check run-code --filename tests/browser/counter-receipt-recovery.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=receipt-check close
+```
+
+Expect `passed: true`, `total: 3` and `failed: []`. Inspect the result even if
+the CLI exits successfully. The three scenarios cover confirmation, revert,
+and recovery after a timeout. The last one advances the browser clock past
+the polling deadline, then double-clicks **Check status** twice. The first
+lookup returns an RPC error and the next confirms the original hash. Writes
+must stay locked until confirmation, with one wallet submission and one
+activity entry. All wallet and RPC responses are simulated.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
