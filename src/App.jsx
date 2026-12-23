@@ -16,6 +16,17 @@ const transactionLabels = {
   unconfirmed: "Confirmation unavailable. Check the original transaction on KiteScan before trying again.",
 };
 
+function transactionErrorMessage(error) {
+  try {
+    if (error?.code === 4001) return "Transaction rejected in the wallet.";
+    const message = error?.message;
+    if (typeof message === "string" && message.trim()) return message;
+  } catch {
+    // Wallet errors can expose getters that throw when read.
+  }
+  return "The wallet could not submit the transaction. Check its activity before retrying.";
+}
+
 function App() {
   const walletConnection = useWallet();
   const { session } = walletConnection;
@@ -113,15 +124,9 @@ function App() {
     } catch (error) {
       const uncertain = error?.transactionUncertain === true;
       setTransaction(uncertain ? { type, status: "unconfirmed" } : null);
-      const rejected = error?.code === 4001;
-      const message = rejected ? undefined : error?.message;
-      setTransactionError(rejected
-        ? "Transaction rejected in the wallet."
-        : typeof message === "string" && message.trim()
-          ? message
-          : "The wallet could not submit the transaction. Check its activity before retrying.");
       // 未得到哈希也可能已广播；保留写锁，交由用户核对钱包后明确解锁。
       writeLocked.current = uncertain;
+      setTransactionError(transactionErrorMessage(error));
       return;
     }
     await watchReceipt({ type, hash }, true);

@@ -28,6 +28,9 @@ async (page) => {
         window.__counterWalletCalls.push(method);
         const mode = window.__counterMode;
         if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
+          if (mode === 'preflight-getter') {
+            throw { get message() { throw new Error('Unreadable wallet message'); } };
+          }
           if (mode === 'preflight-object') throw { message: { detail: 'lookup failure' } };
           if (mode === 'preflight') throw new Error('synthetic lookup failure');
           return ['0x' + '1'.repeat(40)];
@@ -49,8 +52,9 @@ async (page) => {
   });
   const increment = () => page.getByRole('button', { name: '+1', exact: true });
   const sends = () => page.evaluate(() => window.__counterWalletCalls.filter(method => method === 'eth_sendTransaction').length);
+  const fallback = 'The wallet could not submit the transaction. Check its activity before retrying.';
   const results = [];
-  for (const mode of ['missing', 'malformed', 'transport', 'rejected', 'rejected-getter', 'preflight', 'preflight-object', 'valid']) {
+  for (const mode of ['missing', 'malformed', 'transport', 'rejected', 'rejected-getter', 'preflight', 'preflight-object', 'preflight-getter', 'valid']) {
     try {
       await page.goto('http://127.0.0.1:5188/');
       await page.getByRole('button', { name: 'Connect wallet', exact: true }).click();
@@ -91,17 +95,20 @@ async (page) => {
       } else if (mode === 'valid') {
         passed = before === 1 && !enabled && !decrementEnabled && !acknowledgementVisible &&
           await page.locator('a[href="https://testnet.kitescan.ai/tx/' + '0x' + 'ab'.repeat(32) + '"]').count() === 1;
-      } else if (mode === 'rejected-getter') {
+      } else if (mode === 'rejected-getter' || mode === 'preflight-getter') {
+        const rejected = mode === 'rejected-getter';
         const message = await page.getByRole('alert').textContent();
         await page.evaluate(() => { window.__counterMode = 'valid'; });
         await increment().click();
         await page.getByText('Broadcast · waiting for confirmation', { exact: true }).waitFor();
-        passed = message === 'Transaction rejected in the wallet.' && before === 1 && await sends() === 2;
+        passed = message === (rejected ? 'Transaction rejected in the wallet.' : fallback) &&
+          enabled && decrementEnabled && !acknowledgementVisible && missingHashControls &&
+          before === (rejected ? 1 : 0) && await sends() === before + 1;
       } else {
         const expected = {
           rejected: 'Transaction rejected in the wallet.',
           preflight: 'synthetic lookup failure',
-          'preflight-object': 'The wallet could not submit the transaction. Check its activity before retrying.',
+          'preflight-object': fallback,
         };
         const message = await page.getByRole('alert').textContent();
         passed = message === expected[mode] && before === (mode === 'rejected' ? 1 : 0) && enabled && decrementEnabled && !acknowledgementVisible && missingHashControls;
