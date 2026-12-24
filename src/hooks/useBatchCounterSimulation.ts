@@ -30,7 +30,7 @@ export function useBatchCounterSimulation(initialCount: number = 0) {
   const clearSteps = useCallback(() => setSteps([]), []);
 
   const simulation = useMemo<SimulationResult>(() => {
-    const validInitial = Number.isSafeInteger(initialCount) && initialCount >= 0;
+    const validInitial = isNonNegativeSafeInteger(initialCount);
     let projected = validInitial ? initialCount : 0;
     let gas = 21000;
     const warnings: string[] = validInitial ? [] : ['Initial count must be a non-negative safe integer'];
@@ -43,7 +43,7 @@ export function useBatchCounterSimulation(initialCount: number = 0) {
         gas += 5000;
         continue;
       }
-      if (!Number.isSafeInteger(step.delta) || step.delta < 1) {
+      if (!isPositiveSafeInteger(step.delta)) {
         warnings.push(`Step ${step.id} requires a positive safe integer delta`);
         continue;
       }
@@ -77,6 +77,14 @@ export function useBatchCounterSimulation(initialCount: number = 0) {
     clearSteps,
     simulation,
   };
+}
+
+function isNonNegativeSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPositiveSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 1;
 }
 
 export default useBatchCounterSimulation;
