@@ -82,9 +82,14 @@ export function useWallet() {
       }
       if (!isCurrent()) return;
 
-      const onChange = () => clearSession("Wallet changed. Connect again to send transactions.");
+      // A provider may have queued a callback before its listener was removed.
+      let listening = true;
+      const onChange = () => {
+        if (listening && isCurrent()) clearSession("Wallet changed. Connect again to send transactions.");
+      };
       const events = ["accountsChanged", "chainChanged", "disconnect"];
       removeListeners.current = () => {
+        listening = false;
         for (const event of events) provider.removeListener?.(event, onChange);
       };
       for (const event of events) provider.on?.(event, onChange);
