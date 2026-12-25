@@ -129,6 +129,7 @@ function App() {
 
   const dismissUnconfirmed = () => {
     if (transaction?.status !== "unconfirmed" || receiptWatching.current) return;
+    if (!transaction.hash) setTransactionError("");
     recordActivity(transaction);
     setTransaction(null);
     writeLocked.current = false;
