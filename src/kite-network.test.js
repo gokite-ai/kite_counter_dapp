@@ -10,16 +10,20 @@ async function withDefaults(run) {
   try {
     await run(before);
   } finally {
-    for (const [key, value] of Object.entries(before.nativeCurrency)) {
-      Reflect.set(references.nativeCurrency, key, value);
-    }
-    for (const name of ["rpcUrls", "blockExplorerUrls"]) {
-      if (!Object.isFrozen(references[name])) {
-        references[name].splice(0, references[name].length, ...before[name]);
-      }
-    }
-    for (const [key, value] of Object.entries(references)) Reflect.set(KITE_TESTNET_PARAMS, key, value);
+    restoreNetworkDefaults(references, before);
   }
+}
+
+function restoreNetworkDefaults(references, before) {
+  for (const [key, value] of Object.entries(before.nativeCurrency)) {
+    Reflect.set(references.nativeCurrency, key, value);
+  }
+  for (const name of ["rpcUrls", "blockExplorerUrls"]) {
+    if (!Object.isFrozen(references[name])) {
+      references[name].splice(0, references[name].length, ...before[name]);
+    }
+  }
+  for (const [key, value] of Object.entries(references)) Reflect.set(KITE_TESTNET_PARAMS, key, value);
 }
 
 test("network_policy_rejects_shared_chain_identity_replacement", () => withDefaults((before) => {
