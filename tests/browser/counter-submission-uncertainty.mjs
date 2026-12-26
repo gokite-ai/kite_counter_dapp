@@ -78,7 +78,14 @@ async (page) => {
         let recovered = false;
         if (acknowledgementVisible) {
           await acknowledge.click();
-          recovered = await increment().isEnabled();
+          // Check before retrying: the next action clears errors on its own.
+          await page.getByText('Unconfirmed', { exact: true }).waitFor();
+          if (await page.getByRole('alert').count() !== 0) {
+            throw new Error('The wallet warning remained after acknowledgement');
+          }
+          if (await sends() !== 1) throw new Error('Acknowledgement resubmitted the transaction');
+          recovered = await increment().isEnabled() &&
+            await page.getByRole('button', { name: '−1', exact: true }).isEnabled();
           await increment().click();
           await page.waitForFunction(() => window.__counterWalletCalls.filter(method => method === 'eth_sendTransaction').length === 2);
         }
