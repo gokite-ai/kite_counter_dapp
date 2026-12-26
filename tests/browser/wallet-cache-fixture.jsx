@@ -61,10 +61,15 @@ window.__readNativeCache = () => get(key);
 window.__unmountCache = () => flushSync(() => root.unmount());
 window.__actCache = (action, address) => {
   let error = null;
+  const current = window.__cacheCurrent;
+  const method = action === "save" ? "saveSession" : "clearSession";
   try {
+    if (!current || typeof current[method] !== "function") {
+      throw new Error(`Cache fixture action unavailable: ${method}`);
+    }
     flushSync(() => {
-      if (action === "save") window.__cacheCurrent.saveSession(address);
-      else window.__cacheCurrent.clearSession();
+      if (action === "save") current.saveSession(address);
+      else current.clearSession();
     });
   } catch (caught) { error = String(caught); }
   return { error, session: window.__cacheCurrent?.session, cached: get(key), boundary: window.__cacheError };
