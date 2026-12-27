@@ -92,6 +92,19 @@ It exercises the actual App and submission code through an inert provider,
 without signing or broadcasting real transactions. Browser checks are separate
 from the Node tests above.
 
+For header reflow, keep Vite running and use a separate isolated session:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=header-reflow open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=header-reflow run-code --filename tests/browser/header-reflow.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=header-reflow close
+```
+
+Require `passed: true` and `total: 24`. The callback checks the header
+at 320–768px and 100–200% root font size, in disconnected and simulated
+connected states, and opens and closes the wallet dialog at narrow widths.
+All external requests are intercepted; no real wallet or transactions are used.
+
 ## KiteAI Testnet network settings
 
 - Chain Name: KiteAI Testnet  
