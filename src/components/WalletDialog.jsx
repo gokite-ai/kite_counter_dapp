@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import "./wallet-dialog.css";
 
@@ -25,6 +25,10 @@ WalletIcon.propTypes = { icon: PropTypes.string };
 
 export default function WalletDialog({ wallets, session, connecting, error, connect, cancelConnect, disconnect }) {
   const dialog = useRef(null);
+  const closeButton = useRef(null);
+  const backButton = useRef(null);
+  const walletButtons = useRef(new Map());
+  const returnWallet = useRef(null);
   const [selected, setSelected] = useState(null);
   const [copyStatus, setCopyStatus] = useState(null);
   const [copying, setCopying] = useState(false);
@@ -38,6 +42,18 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
     ? copyStatus.text : "";
   const failed = Boolean(selected && error && !connecting && !account);
   const step = account || failed ? 2 : connecting ? 1 : 0;
+
+  useLayoutEffect(() => {
+    const wallet = returnWallet.current;
+    returnWallet.current = null;
+    if (!dialog.current?.open) return;
+    if (failed) {
+      backButton.current?.focus();
+    } else {
+      // Fall back to Close if silent restore removed Back or the selected wallet disappeared.
+      (walletButtons.current.get(wallet) ?? closeButton.current)?.focus();
+    }
+  }, [failed]);
 
   useEffect(() => {
     mounted.current = true;
@@ -56,6 +72,11 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
   async function chooseWallet(wallet) {
     setSelected(wallet);
     if (await connect(wallet)) setSelected(null);
+  }
+
+  function backToWallets() {
+    returnWallet.current = selected;
+    setSelected(null);
   }
 
   async function copyAddress() {
@@ -96,7 +117,7 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
         <div className="wallet-dialog-heading">
           <h2 id="wallet-dialog-title">{titles[step]}</h2>
           <form method="dialog">
-            <button type="submit" className="wallet-dialog-close" aria-label="Close wallet dialog"><span className="wallet-close-glyph" aria-hidden="true" /></button>
+            <button ref={closeButton} type="submit" className="wallet-dialog-close" aria-label="Close wallet dialog"><span className="wallet-close-glyph" aria-hidden="true" /></button>
           </form>
         </div>
         <ol className="wallet-steps" aria-label="Wallet connection progress">
@@ -113,7 +134,16 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
             {wallets.length > 0 ? (
               <div className="wallet-options" aria-label="Installed wallets">
                 {wallets.map((wallet) => (
-                  <button key={wallet.id} type="button" className="wallet-option" onClick={() => chooseWallet(wallet)}>
+                  <button
+                    key={wallet.id}
+                    ref={node => {
+                      if (node) walletButtons.current.set(wallet, node);
+                      else walletButtons.current.delete(wallet);
+                    }}
+                    type="button"
+                    className="wallet-option"
+                    onClick={() => chooseWallet(wallet)}
+                  >
                     <WalletIcon icon={wallet.icon} />
                     <span className="wallet-option-name">{wallet.name}</span>
                     <span className="wallet-option-arrow" aria-hidden="true" />
@@ -180,7 +210,7 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
               <strong>Could not connect to {selected.name}</strong>
               <p className="wallet-error">{error}</p>
             </div>
-            <button type="button" className="wallet-quiet-button" onClick={() => setSelected(null)}>Back to wallets</button>
+            <button ref={backButton} type="button" className="wallet-quiet-button" onClick={backToWallets}>Back to wallets</button>
           </div>
         )}
       </dialog>
