@@ -1,6 +1,16 @@
 // 一个页面复用一个上下文；每次链上确认只创建短音节点，不累积系统音频资源。
 let audioContext: AudioContext | undefined;
 
+function getAudioContext(): AudioContext | undefined {
+  if (!audioContext || audioContext.state === 'closed') {
+    const AudioCtx = window.AudioContext ||
+      (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return undefined;
+    audioContext = new AudioCtx();
+  }
+  return audioContext;
+}
+
 function playTone(ctx: AudioContext, frequency: number, duration: number): void {
   let osc: OscillatorNode | undefined;
   let gain: GainNode | undefined;
@@ -33,13 +43,8 @@ function playTone(ctx: AudioContext, frequency: number, duration: number): void 
 export function playCounterClick(frequency = 587.33, duration = 0.08): void {
   if (typeof window === 'undefined') return;
   try {
-    if (!audioContext || audioContext.state === 'closed') {
-      const AudioCtx = window.AudioContext ||
-        (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      audioContext = new AudioCtx();
-    }
-    const ctx = audioContext;
+    const ctx = getAudioContext();
+    if (!ctx) return;
     if (ctx.state !== 'running') {
       // 自动播放被阻止时不提前积累振荡器；恢复失败保持静默，不产生未处理的 Promise。
       void ctx.resume().then(() => {
