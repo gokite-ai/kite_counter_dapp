@@ -49,8 +49,8 @@ export default function WalletDialog({ wallets, session, connecting, error, conn
     if (!dialog.current?.open) return;
     if (failed) {
       backButton.current?.focus();
-    } else if (wallet) {
-      // Discovery may have replaced the original option. Never target a different wallet.
+    } else {
+      // Fall back to Close if silent restore removed Back or the selected wallet disappeared.
       (walletButtons.current.get(wallet) ?? closeButton.current)?.focus();
     }
   }, [failed]);

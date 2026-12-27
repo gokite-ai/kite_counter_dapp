@@ -25,12 +25,17 @@ async (page) => {
   await page.addInitScript(appOrigin => {
     if (location.origin !== appOrigin) return;
     localStorage.removeItem("kite-counter.wallet");
+    const restore = new URLSearchParams(location.search).get("restore");
     window.prompts = [];
     const wallets = ["a", "b"].map(id => ({
       info: { uuid: id, name: "Wallet " + id, rdns: id + ".example" },
       provider: {
         async request({ method }) {
           if (method === "eth_chainId") return "0x940";
+          if (method === "eth_accounts" && restore && id === "a") {
+            await new Promise(resolve => { window.finishRestore = resolve; });
+            if (restore === "empty") return [];
+          }
           if (method === "eth_accounts") return ["0x" + id.repeat(40)];
           if (method !== "eth_requestAccounts") throw new Error("Unexpected wallet method: " + method);
           window.prompts.push(id);
@@ -43,7 +48,13 @@ async (page) => {
       },
     }));
     window.announce = detail => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail }));
-    if (location.search === "?legacy") {
+    if (restore) {
+      localStorage.setItem("kite-counter.wallet", JSON.stringify({
+        key: "eip6963:a.example", account: "0x" + "a".repeat(40),
+      }));
+      window.addEventListener("eip6963:requestProvider", () => window.announce(wallets[1]));
+      window.announceSaved = () => window.announce(wallets[0]);
+    } else if (location.search === "?legacy") {
       window.ethereum = wallets[1].provider;
       window.announceReplacement = () => window.announce(wallets[0]);
     } else {
@@ -98,5 +109,26 @@ async (page) => {
   await enter();
   await expectFocus("Close wallet dialog");
   if (await prompts() !== "b") throw new Error("Requested access to a replacement wallet");
-  return { passed: true, retry, missingWallet: "closed without another request" };
+
+  // A late saved wallet can remove the focused Back button without the user pressing it.
+  for (const restore of ["success", "empty"]) {
+    await page.goto(origin + "/?restore=" + restore);
+    await button("Connect wallet").press("Enter");
+    await button("Wallet b").press("Enter");
+    await decline("Wallet b");
+    await page.evaluate(() => window.announceSaved());
+    await page.waitForFunction(() => typeof window.finishRestore === "function");
+    await button("Back to wallets").waitFor({ state: "detached" });
+    await expectFocus("Close wallet dialog");
+
+    await page.evaluate(() => window.finishRestore());
+    if (restore === "success") await page.getByText("Wallet a connected", { exact: true }).waitFor();
+    else await button("Wallet a").waitFor();
+    await expectFocus("Close wallet dialog");
+    await enter();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await expectFocus(restore === "success" ? "Connected wallet" : "Connect wallet");
+    if (await prompts() !== "b") throw new Error("Silent restore requested wallet access");
+  }
+  return { passed: true, retry, missingWallet: "closed without another request", restore: ["success", "empty"] };
 }
