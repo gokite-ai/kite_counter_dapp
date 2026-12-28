@@ -153,13 +153,13 @@ function App() {
       <Header walletConnection={walletConnection} />
       <main className="flex flex-col items-center p-6 flex-1 w-full">
         <section aria-labelledby="counter-heading" className="bg-white shadow-lg rounded-lg w-full max-w-80 text-center mt-8">
-          <div className="flex items-center justify-between border-gray-100 border-b px-5 py-3">
-            <h2 id="counter-heading" className="text-2xl font-bold">Counter</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-gray-100 border-b px-[min(1.25rem,3vw)] py-3">
+            <h2 id="counter-heading" className="min-w-0 max-w-full break-words text-2xl font-bold">Counter</h2>
             <button
               type="button"
               onClick={refreshCount}
               disabled={isReading}
-              className="text-sm text-gray-600 hover:text-indigo-600 cursor-pointer disabled:opacity-50"
+              className="ml-auto min-w-0 max-w-full break-words text-sm text-gray-600 hover:text-indigo-600 cursor-pointer disabled:opacity-50"
             >
               {isReading ? "Syncing…" : "Sync"}
             </button>
