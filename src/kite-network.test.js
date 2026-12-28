@@ -103,3 +103,18 @@ test("network_policy_allows_consumer_owned_json_copies", () => withDefaults((bef
   assert.notDeepEqual(owned, before);
   assert.deepEqual(KITE_TESTNET_PARAMS, before);
 }));
+
+test("network_policy_resists_prototype_and_descriptor_tampering", () => withDefaults((before) => {
+  const inherited = Object.create(KITE_TESTNET_PARAMS);
+  Reflect.set(inherited, "chainId", "0x1");
+  Reflect.set(inherited, "chainName", "Inherited network");
+  assert.deepEqual(KITE_TESTNET_PARAMS, before);
+
+  for (const name of ["rpcUrls", "blockExplorerUrls"]) {
+    const list = KITE_TESTNET_PARAMS[name];
+    Reflect.defineProperty(list, "length", { value: 0, configurable: true });
+    Reflect.defineProperty(list, "0", { value: "https://example.invalid/tampered", configurable: true });
+  }
+  Reflect.defineProperty(KITE_TESTNET_PARAMS, "chainId", { value: "0x1", configurable: true });
+  assert.deepEqual(KITE_TESTNET_PARAMS, before);
+}));
