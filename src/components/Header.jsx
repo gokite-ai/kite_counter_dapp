@@ -4,10 +4,10 @@ import WalletDialog from "./WalletDialog";
 
 export default function Header({ walletConnection }) {
   return (
-    <header className="headerwrap w-full bg-white px-3 py-4 sm:px-6 flex justify-between items-center gap-2 border-gray-200 border-b">
-      <h1 className="logowrap"><img src={logo} alt="Kite Logo" />Counter Dapp</h1>
+    <header className="headerwrap w-full bg-white px-3 py-4 sm:px-6 flex flex-wrap justify-between items-center gap-2 border-gray-200 border-b">
+      <h1 className="logowrap grow basis-0"><img src={logo} alt="Kite Logo" />Counter Dapp</h1>
 
-      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+      <div className="flex flex-wrap max-w-full ml-auto justify-end items-center gap-2 sm:gap-3">
         <a
           href="https://github.com/gokite-ai/kite_counter_dapp"
           target="_blank"
