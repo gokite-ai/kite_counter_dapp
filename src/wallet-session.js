@@ -73,7 +73,10 @@ export function findSavedWallet(wallets, preference) {
 export function getWalletPreference(storage) {
   try {
     const preference = JSON.parse(storage().getItem(storageKey));
-    return typeof preference?.key === "string" && typeof preference?.account === "string" ? preference : null;
+    if (typeof preference?.key !== "string" || typeof preference?.account !== "string") return null;
+    if (!preference.key.trim() || !preference.key.startsWith("eip6963:")) return null;
+    if (!/^0x[0-9a-f]{40}$/i.test(preference.account)) return null;
+    return preference;
   } catch {
     return null;
   }
