@@ -2,6 +2,17 @@ import PropTypes from "prop-types";
 import logo from "../assets/network_logo.svg";
 import WalletDialog from "./WalletDialog";
 
+/**
+ * Top-level application header showing the Kite Counter Dapp branding,
+ * a link to the GitHub repository, and the wallet connection dialog.
+ *
+ * @param {object} props
+ * @param {object} props.walletConnection - Wallet connection state and
+ *   handlers forwarded to {@link WalletDialog}. Must match
+ *   `WalletDialog.propTypes` (e.g. account address, connection status,
+ *   and connect/disconnect callbacks).
+ * @returns {JSX.Element} The rendered header element.
+ */
 export default function Header({ walletConnection }) {
   return (
     <header className="headerwrap w-full bg-white px-3 py-4 sm:px-6 flex justify-between items-center gap-2 border-gray-200 border-b">
