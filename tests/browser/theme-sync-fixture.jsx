@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import ThemeToggle from "../../src/components/ThemeToggle";
 
 const params = new URLSearchParams(location.search);
+const THEME_STORAGE_KEY = "kite_theme";
 let saved = params.get("saved");
 const listeners = new Set();
 const media = {
@@ -22,12 +23,15 @@ window.__changeThemeMedia = dark => {
   media.matches = dark;
   for (const listener of [...listeners]) listener({ matches: dark });
 };
+const assertThemeKey = key => {
+  if (key !== THEME_STORAGE_KEY) throw new Error("Unexpected storage key");
+};
 Object.defineProperty(window,"localStorage",{configurable:true,get() {
   if (params.has("getDenied")) throw new Error("fixture-only storage read denied");
   return {
-    getItem(key) { if (key !== "kite_theme") throw new Error("Unexpected storage key"); return saved; },
+    getItem(key) { assertThemeKey(key); return saved; },
     setItem(key,value) {
-      if (key !== "kite_theme") throw new Error("Unexpected storage key");
+      assertThemeKey(key);
       if (params.has("setDenied")) throw new Error("fixture-only storage write denied");
       saved = value;
       window.__themeWrites.push(value);
