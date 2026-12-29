@@ -6,44 +6,87 @@ import { getWalletAccess } from "./wallet-session.js";
 export const counterAddress = "0x67924334CAC5f87ce009FF0568E01930a74A1aEA";
 const abi = new Interface(counterAbi);
 
-async function waitForReceipt(getReceipt, isClosed) {
-  const deadline = Date.now() + 60_000;
-  while (!isClosed() && Date.now() < deadline) {
+const rpcTimeout = 10_000;
+const pollingTimeout = 60_000;
+
+// ethers destroys queued requests, but an HTTP response body can still be in flight.
+class ReceiptProvider extends JsonRpcProvider {
+  #requests = new Set();
+
+  async _send(payload) {
+    const request = this._getConnection();
+    request.body = payload;
+    this.#requests.add(request);
     try {
-      const receipt = await getReceipt();
-      if (isClosed() || Date.now() >= deadline) return null;
-      if (receipt) return receipt;
-    } catch {
-      // Transient RPC errors do not establish the transaction outcome.
-    }
-    const remaining = deadline - Date.now();
-    if (remaining > 0 && !isClosed()) {
-      await new Promise((resolve) => setTimeout(resolve, Math.min(3_000, remaining)));
+      const response = await request.send();
+      response.assertOk();
+      const result = response.bodyJson;
+      return Array.isArray(result) ? result : [result];
+    } finally {
+      this.#requests.delete(request);
     }
   }
-  return null;
+
+  destroy() {
+    for (const request of this.#requests) request.cancel();
+    super.destroy();
+  }
+}
+
+async function lookupReceipt(request, hash, poll, signal) {
+  if (signal.aborted) return null;
+  // A stalled batch can also hold ethers' network check. Isolate each watch or manual
+  // check so a retry and the counter's Sync button never depend on the old batch.
+  const provider = new ReceiptProvider(request, KITE_TESTNET_CHAIN_ID);
+  const timeout = poll ? pollingTimeout : rpcTimeout;
+  const deadline = Date.now() + timeout;
+  let stop;
+  const stopped = new Promise(resolve => { stop = () => resolve(null); });
+  signal.addEventListener("abort", stop);
+  const timer = setTimeout(stop, timeout);
+  let retry;
+
+  async function check() {
+    while (!provider.destroyed && Date.now() < deadline) {
+      try {
+        const receipt = await provider.getTransactionReceipt(hash);
+        if (provider.destroyed || Date.now() >= deadline) return null;
+        if (receipt && (typeof receipt.hash !== "string" || receipt.hash.toLowerCase() !== hash.toLowerCase())) {
+          throw new Error("RPC receipt does not match the submitted transaction.");
+        }
+        if (receipt || !poll) return receipt;
+      } catch (error) {
+        if (!poll) throw error;
+        // Transient RPC errors do not establish the transaction outcome.
+      }
+      if (provider.destroyed || Date.now() >= deadline) return null;
+      await new Promise(resolve => { retry = setTimeout(resolve, 3_000); });
+    }
+    return null;
+  }
+
+  try {
+    return await Promise.race([check(), stopped]);
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(retry);
+    signal.removeEventListener("abort", stop);
+    provider.destroy();
+  }
 }
 
 export function createCounterReader() {
   const request = new FetchRequest(KITE_TESTNET_PARAMS.rpcUrls[0]);
-  request.timeout = 10_000;
+  request.timeout = rpcTimeout;
   const provider = new JsonRpcProvider(request, KITE_TESTNET_CHAIN_ID);
   const counter = new Contract(counterAddress, abi, provider);
-  let closed = false;
-  const getReceipt = async (hash) => {
-    const receipt = await provider.getTransactionReceipt(hash);
-    // RPC 返回的成功回执必须属于本次广播；其他交易的结果不能释放当前写入锁。
-    if (receipt && (typeof receipt.hash !== "string" || receipt.hash.toLowerCase() !== hash.toLowerCase())) {
-      throw new Error("RPC receipt does not match the submitted transaction.");
-    }
-    return receipt;
-  };
+  const controller = new AbortController();
   return {
     readCount: () => counter.getCount(),
-    waitForReceipt: (hash) => waitForReceipt(() => getReceipt(hash), () => closed),
-    getReceipt,
+    waitForReceipt: (hash) => lookupReceipt(request, hash, true, controller.signal),
+    getReceipt: (hash) => lookupReceipt(request, hash, false, controller.signal),
     close: () => {
-      closed = true;
+      controller.abort();
       provider.destroy();
     },
   };
