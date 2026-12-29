@@ -61,48 +61,74 @@ async (page) => {
       };
       const response = Response.json(Array.isArray(payload) ? payload.map(answer) : answer(payload));
       if (hold) {
-        // Headers arrive immediately. Deliberately ignore cancellation until after recovery.
+        const { signal } = init;
         const read = response.arrayBuffer.bind(response);
-        response.arrayBuffer = async () => {
-          await new Promise(release => window.stalled.push({ release, signal: init.signal }));
-          return read();
+        response.arrayBuffer = () => {
+          const stalled = { signal };
+          window.stalled.push(stalled);
+          if (!window.honorAbort) {
+            // An uncooperative transport can still deliver a late revert.
+            return new Promise(resolve => { stalled.release = () => resolve(read()); });
+          }
+
+          // Headers have arrived. Abort the stream while the browser is reading its body.
+          const stream = new ReadableStream({
+            start(controller) {
+              signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+            },
+          });
+          return new Response(stream).arrayBuffer().catch(error => {
+            // Browsers can surface a stream failure as TypeError instead of AbortError.
+            stalled.rejectedOnAbort = signal.aborted;
+            throw error;
+          });
         };
       }
       return response;
     };
   }, { origin, hash });
 
-  await page.goto(origin);
-  await counter.getByText("7", { exact: true }).waitFor();
-  await button("Connect wallet").click();
-  await button("Browser wallet").click();
-  await button("Done").click();
-  await button("+1").click();
+  async function recover(honorAbort) {
+    await page.goto(origin);
+    await page.evaluate(value => { window.honorAbort = value; }, honorAbort);
+    await counter.getByText("7", { exact: true }).waitFor();
+    await button("Connect wallet").click();
+    await button("Browser wallet").click();
+    await button("Done").click();
+    await button("+1").click();
 
-  for (const [index, timeout] of [[1, 60_000], [2, 10_000]]) {
-    await page.waitForFunction(n => window.stalled.length === n, index);
-    await counter.getByText(/Broadcast/).waitFor();
-    await page.clock.fastForward(timeout);
-    await button("Check status").waitFor();
-    await page.waitForFunction(n => window.stalled[n - 1].signal.aborted, index);
-    await counter.getByText(/Confirmation unavailable/).waitFor();
-    check(await button("+1").isDisabled() && await button("−1").isDisabled(), "Write lock released on timeout");
-    check(await counter.locator('a[href="' + explorer + '"]').count() === 1, "Lost the original hash");
-    check(await page.getByText("Recent Activity").count() === 0, "Premature activity");
-    // Exercise the in-flight guard before React renders the pending state.
-    await button("Check status").evaluate(el => { el.click(); el.click(); });
+    for (const [index, timeout] of [[1, 60_000], [2, 10_000]]) {
+      await page.waitForFunction(n => window.stalled.length === n, index);
+      await counter.getByText(/Broadcast/).waitFor();
+      await page.clock.fastForward(timeout);
+      await button("Check status").waitFor();
+      await page.waitForFunction(n => window.stalled[n - 1].signal.aborted, index);
+      if (honorAbort) {
+        await page.waitForFunction(n => window.stalled[n - 1].rejectedOnAbort, index);
+      }
+      await counter.getByText(/Confirmation unavailable/).waitFor();
+      check(await button("+1").isDisabled() && await button("−1").isDisabled(), "Write lock released on timeout");
+      check(await counter.locator('a[href="' + explorer + '"]').count() === 1, "Lost the original hash");
+      check(await page.getByText("Recent Activity").count() === 0, "Premature activity");
+      // Exercise the in-flight guard before React renders the pending state.
+      await button("Check status").evaluate(el => { el.click(); el.click(); });
+    }
+
+    await counter.getByText("Transaction confirmed", { exact: true }).waitFor();
+    await counter.getByText("8", { exact: true }).waitFor();
+    check(await page.evaluate(() => window.lookups.length) === 3, "Retry did not finish independently");
+    if (!honorAbort) await page.evaluate(() => window.stalled.forEach(({ release }) => release()));
+    await page.clock.fastForward(65_000);
+    await page.getByText("Confirmed", { exact: true }).waitFor();
+    check(await counter.getByText("Transaction confirmed", { exact: true }).isVisible(), "Late receipt won");
+    check(await button("+1").isEnabled() && await button("−1").isEnabled(), "Writes still locked");
+    check(await page.locator('a[href="' + explorer + '"]').count() === 2, "Expected status and one activity");
+    const { sends, lookups } = await page.evaluate(() => ({ sends: window.sends, lookups: window.lookups }));
+    check(sends === 1 && lookups.length === 3 && lookups.every(value => value === hash), "Duplicate send or wrong lookup");
+    return { sends, lookups: lookups.length };
   }
 
-  await counter.getByText("Transaction confirmed", { exact: true }).waitFor();
-  await counter.getByText("8", { exact: true }).waitFor();
-  check(await page.evaluate(() => window.lookups.length) === 3, "Retry did not finish independently");
-  await page.evaluate(() => window.stalled.forEach(({ release }) => release()));
-  await page.clock.fastForward(65_000);
-  await page.getByText("Confirmed", { exact: true }).waitFor();
-  check(await counter.getByText("Transaction confirmed", { exact: true }).isVisible(), "Late receipt won");
-  check(await button("+1").isEnabled() && await button("−1").isEnabled(), "Writes still locked");
-  check(await page.locator('a[href="' + explorer + '"]').count() === 2, "Expected status and one activity");
-  const { sends, lookups } = await page.evaluate(() => ({ sends: window.sends, lookups: window.lookups }));
-  check(sends === 1 && lookups.length === 3 && lookups.every(value => value === hash), "Duplicate send or wrong lookup");
-  return { passed: true, sends, lookups: lookups.length };
+  const aborted = await recover(true);
+  const late = await recover(false);
+  return { passed: true, aborted, late };
 }

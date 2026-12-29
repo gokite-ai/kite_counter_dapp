@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { JsonRpcProvider } from 'ethers';
+import { FetchRequest, JsonRpcProvider } from 'ethers';
 import { createCounterReader } from './counter-chain.js';
+import { KITE_TESTNET_PARAMS } from './kite-network.js';
 
 const hash = '0x' + 'ab'.repeat(32);
 const confirmed = { hash, status: 1 };
@@ -100,5 +101,37 @@ for (const method of ['waitForReceipt', 'getReceipt']) {
     t.mock.timers.tick(60_000);
     await setImmediate();
     assert.deepEqual(calls, [hash]);
+  });
+
+  test(`close cancels the in-flight RPC transport for ${method}`, { timeout: 5_000 }, async (t) => {
+    const started = deferredReceipt();
+    const transport = deferredReceipt();
+    // Keep ethers' request batching and FetchRequest.cancel() in the path.
+    t.mock.getter(FetchRequest.prototype, 'getUrlFunc', () => async (request, signal) => {
+      const payload = JSON.parse(new TextDecoder().decode(request.body));
+      const batch = Array.isArray(payload) ? payload : [payload];
+      if (batch.some(({ method }) => method === 'eth_getTransactionReceipt')) {
+        signal.addListener(() => transport.reject(new Error('receipt transport cancelled')));
+        started.resolve(signal);
+        return transport.promise;
+      }
+
+      // ethers can send its network check separately from the receipt.
+      const replies = batch.map(({ id }) => ({ jsonrpc: '2.0', id, result: KITE_TESTNET_PARAMS.chainId }));
+      const body = new TextEncoder().encode(JSON.stringify(Array.isArray(payload) ? replies : replies[0]));
+      return { statusCode: 200, statusMessage: 'OK', headers: {}, body };
+    });
+    const reader = createCounterReader();
+    t.after(() => {
+      reader.close();
+      transport.resolve();
+    });
+    const result = reader[method](hash);
+    const signal = await started.promise;
+    assert.equal(signal.cancelled, false);
+    reader.close();
+    assert.equal(await result, null);
+    assert.equal(signal.cancelled, true);
+    await assert.rejects(transport.promise, /receipt transport cancelled/);
   });
 }
