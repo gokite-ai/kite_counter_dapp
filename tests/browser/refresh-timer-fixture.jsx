@@ -6,11 +6,16 @@ import AutoRefreshTimer from "../../src/components/AutoRefreshTimer";
 
 const root = createRoot(document.getElementById("root"));
 const params = new URLSearchParams(window.location.search);
-let options = {
-  intervalMs: params.has("interval") ? Number(params.get("interval")) : undefined,
-  label: "original",
-  strict: params.get("strict") !== "0",
-};
+
+function readInitialOptions() {
+  return {
+    intervalMs: params.has("interval") ? Number(params.get("interval")) : undefined,
+    label: "original",
+    strict: params.get("strict") !== "0",
+  };
+}
+
+let options = readInitialOptions();
 window.__timerCalls = [];
 window.__timerReady = false;
 
@@ -33,10 +38,12 @@ export function Probe() {
   }} /></div>;
 }
 
-window.__renderTimer = (changes = {}) => {
+function renderTimer(changes = {}) {
   options = { ...options, ...changes };
   flushSync(() => root.render(options.strict ? <StrictMode><Boundary /></StrictMode> : <Boundary />));
-};
+}
+
+window.__renderTimer = renderTimer;
 window.__flushTimer = () => flushSync(() => {});
 window.__unmountTimer = () => flushSync(() => root.unmount());
 window.__renderTimer();
