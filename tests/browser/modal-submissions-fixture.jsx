@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import BatchIncrementModal from "../../src/components/BatchIncrementModal";
 import ResetConfirmSlider from "../../src/components/ResetConfirmSlider";
 
+const FIXTURE_CALLBACK_ERROR = "fixture-only callback detail";
 const root = createRoot(document.getElementById("root"));
 const pending = [];
 let options = { kind: new URLSearchParams(location.search).get("kind") || "batch", isOpen: true, mode: "pending" };
@@ -24,7 +25,7 @@ function onClose() {
 
 function onAction(count) {
   window.__modalEvents.push({ type: "action", count: count ?? null });
-  if (options.mode === "throw") throw new Error("fixture-only callback detail");
+  if (options.mode === "throw") throw new Error(FIXTURE_CALLBACK_ERROR);
   return new Promise((resolve, reject) => pending.push({ resolve, reject }));
 }
 
@@ -44,7 +45,7 @@ window.__renderModal = (changes = {}) => {
 };
 window.__settleModal = (index = 0, reject = false) => {
   if (!pending[index]) throw new Error("Missing pending fixture callback");
-  if (reject) pending[index].reject(new Error("fixture-only callback detail"));
+  if (reject) pending[index].reject(new Error(FIXTURE_CALLBACK_ERROR));
   else pending[index].resolve();
 };
 window.__unmountModal = () => flushSync(() => root.unmount());
