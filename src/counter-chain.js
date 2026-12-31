@@ -49,12 +49,42 @@ export function createCounterReader() {
   };
 }
 
-export async function sendCounterTransaction(session, action) {
-  const { provider, account } = session;
-  const activeAccount = await getWalletAccess(provider, KITE_TESTNET_PARAMS.chainId);
-  if (!session.isActive() || activeAccount !== account) {
-    throw new Error("Wallet account or network changed. Reconnect and try again.");
+const preflightTimeout = 10_000;
+
+function walletChanged() {
+  return new Error("Wallet account or network changed. No transaction was sent.");
+}
+
+async function checkWalletAccess(provider, signal) {
+  const timedOut = () => new Error("Wallet check timed out. No transaction was sent. Try again.");
+  const deadline = Date.now() + preflightTimeout;
+  let timer, onAbort;
+  const stopped = new Promise((_, reject) => {
+    onAbort = () => reject(walletChanged());
+    signal?.addEventListener("abort", onAbort);
+    timer = setTimeout(() => reject(timedOut()), preflightTimeout);
+  });
+  try {
+    // Only race the read-only requests. A late wallet reply cannot resume submission.
+    const activeAccount = await Promise.race([
+      getWalletAccess(provider, KITE_TESTNET_PARAMS.chainId),
+      stopped,
+    ]);
+    if (Date.now() >= deadline) throw timedOut();
+    return activeAccount;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
+}
+
+export async function sendCounterTransaction(session, action) {
+  const { provider, account, signal } = session;
+  if (!session.isActive() || signal?.aborted) throw walletChanged();
+  const activeAccount = await checkWalletAccess(provider, signal);
+  if (!session.isActive() || signal?.aborted || activeAccount !== account) throw walletChanged();
+
+  // Once handed to the wallet, a slow reply does not mean it is safe to retry.
   let hash;
   try {
     hash = await provider.request({
