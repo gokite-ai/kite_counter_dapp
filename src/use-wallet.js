@@ -95,7 +95,7 @@ export function useWallet() {
         clearSession(preference ? "" : "Select an account on Kite AI Testnet and try again.");
         return;
       }
-      setSession({ ...wallet, account, isActive: isCurrent });
+      setSession({ ...wallet, account, isActive: isCurrent, signal: guard.current.signal });
       saveWalletPreference(browserStorage, { key: wallet.key, account });
       return true;
     } catch (error) {

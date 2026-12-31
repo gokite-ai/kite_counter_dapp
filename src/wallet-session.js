@@ -2,9 +2,17 @@
 // wallet change or a newer counter operation.
 export function createRevisionGuard() {
   let revision = 0;
+  let controller = new AbortController();
   return {
     capture: () => revision,
-    invalidate: () => ++revision,
+    get signal() { return controller.signal; },
+    invalidate() {
+      const previous = controller;
+      controller = new AbortController();
+      revision++;
+      previous.abort();
+      return revision;
+    },
     isCurrent: (captured) => captured === revision,
   };
 }
