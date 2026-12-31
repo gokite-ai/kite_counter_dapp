@@ -17,14 +17,22 @@ window.addEventListener("unhandledrejection", event => {
   event.preventDefault();
 });
 
+function recordModalEvent(event) {
+  window.__modalEvents.push(event);
+}
+
+function createFixtureCallbackError() {
+  return new Error("fixture-only callback detail");
+}
+
 function onClose() {
-  window.__modalEvents.push({ type: "close" });
+  recordModalEvent({ type: "close" });
   window.__renderModal({ isOpen: false });
 }
 
 function onAction(count) {
-  window.__modalEvents.push({ type: "action", count: count ?? null });
-  if (options.mode === "throw") throw new Error("fixture-only callback detail");
+  recordModalEvent({ type: "action", count: count ?? null });
+  if (options.mode === "throw") throw createFixtureCallbackError();
   return new Promise((resolve, reject) => pending.push({ resolve, reject }));
 }
 
@@ -44,7 +52,7 @@ window.__renderModal = (changes = {}) => {
 };
 window.__settleModal = (index = 0, reject = false) => {
   if (!pending[index]) throw new Error("Missing pending fixture callback");
-  if (reject) pending[index].reject(new Error("fixture-only callback detail"));
+  if (reject) pending[index].reject(createFixtureCallbackError());
   else pending[index].resolve();
 };
 window.__unmountModal = () => flushSync(() => root.unmount());
