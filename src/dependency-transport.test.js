@@ -62,6 +62,23 @@ test("locked ethers transport reads the counter and propagates errors over HTTP"
   await checkCounterReads(provider, observed);
 });
 
+test("locked ethers transport rejects malformed HTTP RPC payloads", { timeout: 10000 }, async (t) => {
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) void chunk;
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end("{\"jsonrpc\":\"2.0\",");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const provider = new JsonRpcProvider(`http://127.0.0.1:${server.address().port}`);
+  t.after(async () => {
+    await provider.destroy();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  await assert.rejects(provider.getBlockNumber(), /JSON|Unexpected|parse/i);
+});
+
 test("overridden ethers WebSocket transport reads, answers ping and releases connections", { timeout: 10000 }, async (t) => {
   // 只在回环地址交换少量模拟RPC和一个ping，不签名、不广播、不访问Kite网络。
   const observed = new Set();
